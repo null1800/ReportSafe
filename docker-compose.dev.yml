@@ -1,0 +1,20 @@
+# Development override for live reloading
+services:
+  api:
+    environment:
+      NODE_ENV: development
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+      target: dev
+    command: npm run dev
+    volumes:
+      - ./apps/api/src:/app/src
+      - ./apps/api/uploads:/app/uploads
+      - /app/node_modules
+  db:
+    ports:
+      - "${DB_PORT:-5432}:5432"
+  redis:
+    ports:
+      - "${REDIS_PORT:-6379}:6379"

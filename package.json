@@ -1,0 +1,29 @@
+{
+  "name": "reportsafe",
+  "version": "0.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "db:setup": "node scripts/setup-db.mjs",
+    "db:seed": "npm --prefix apps/api run db:seed",
+    "db:push": "npm --prefix apps/api run db:push",
+    "dev:api": "npm --prefix apps/api run dev",
+    "dev:dashboard": "npm --prefix apps/dashboard run dev",
+    "dev:mobile": "npm --prefix apps/mobile run start",
+    "db:backup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-db.ps1",
+    "db:restore": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/restore-db.ps1",
+    "mock:api": "npm --prefix apps/api run mock",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

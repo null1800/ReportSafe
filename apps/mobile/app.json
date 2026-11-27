@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "ReportSafe",
+    "slug": "reportsafe",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "reportsafe",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/images/icon.png",
+    "splash": {
+      "image": "./assets/images/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1E3A5F"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.reportsafe.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Used to attach photos to your report",
+        "NSPhotoLibraryUsageDescription": "Used to attach images from your gallery to your report",
+        "NSLocationWhenInUseUsageDescription": "Used only when you choose 'Share exact location' — never collected automatically"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#1E3A5F"
+      },
+      "package": "com.reportsafe.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Used to attach images from your gallery to your report.",
+          "cameraPermission": "Used to attach photos to your report."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Used only when you choose 'Share exact location' — never collected automatically."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
