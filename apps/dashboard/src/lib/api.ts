@@ -1,10 +1,11 @@
 /**
  * Officer API client singleton.
- * Reads the API origin from VITE_API_URL; the shared client adds /api/v1.
+ * Uses the same origin by default (proxied by Vite locally and Caddy in production).
+ * VITE_API_URL can override the API origin when the API is hosted separately.
  */
 import { createOfficerClient } from '@reportsafe/api-client';
 
-export const BASE_URL = import.meta.env['VITE_API_URL'] ?? 'http://localhost:3001';
+export const BASE_URL = import.meta.env['VITE_API_URL'] ?? '';
 
 const TOKEN_KEY = 'officer_jwt';
 const OFFICER_KEY = 'current_officer';

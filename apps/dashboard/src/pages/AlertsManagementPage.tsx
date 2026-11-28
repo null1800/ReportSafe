@@ -26,7 +26,7 @@ export default function AlertsManagementPage() {
   // Form state
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [area, setArea] = useState('Matero');
+  const [area, setArea] = useState<string>(() => lusakaAreas[0] ?? 'Matero');
 
   const { data: alerts = [], isLoading, isError, error, refetch } = useQuery<AlertDraft[]>({
     queryKey: ['officer-alerts'],
@@ -163,6 +163,17 @@ export default function AlertsManagementPage() {
 
       {dualControlNotice && <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">{dualControlNotice}</p><button aria-label="Dismiss notice" onClick={() => setDualControlNotice(null)} className="font-bold">×</button></div>}
 
+      {approveMutation.isError && (
+        <div role="alert" className="rounded-xl border border-[var(--color-danger)] bg-[var(--color-danger-subtle)] p-4 text-sm text-[var(--color-danger)]">
+          Alert approval failed: {approveMutation.error instanceof Error ? approveMutation.error.message : 'The approve route is unavailable.'}
+        </div>
+      )}
+      {rejectMutation.isError && (
+        <div role="alert" className="rounded-xl border border-[var(--color-danger)] bg-[var(--color-danger-subtle)] p-4 text-sm text-[var(--color-danger)]">
+          Alert rejection failed: {rejectMutation.error instanceof Error ? rejectMutation.error.message : 'The reject route is unavailable.'}
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Alert status"><button role="tab" aria-selected={alertTab === 'pending'} onClick={() => setAlertTab('pending')} className={`rounded-full px-4 py-2 text-sm font-semibold ${alertTab === 'pending' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700'}`}>Pending approval</button><button role="tab" aria-selected={alertTab === 'active'} onClick={() => setAlertTab('active')} className={`rounded-full px-4 py-2 text-sm font-semibold ${alertTab === 'active' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700'}`}>Active broadcasts</button><button role="tab" aria-selected={alertTab === 'archived'} onClick={() => setAlertTab('archived')} className={`rounded-full px-4 py-2 text-sm font-semibold ${alertTab === 'archived' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700'}`}>Archived / expired</button></div>
 
       {/* Alerts Table */}
@@ -207,7 +218,7 @@ export default function AlertsManagementPage() {
             ) : (
               visibleAlerts.map((a) => {
                 const isAuthor = a.createdBy && a.createdBy === currentOfficer.id;
-                const canApprove = currentOfficer.role === 'supervisor' && !isAuthor;
+                const canApprove = (currentOfficer.role === 'supervisor' || currentOfficer.role === 'admin') && !isAuthor;
 
                 return (
                   <tr key={a.id} className="hover:bg-[var(--color-bg-subtle)] transition-colors">
@@ -330,8 +341,6 @@ export default function AlertsManagementPage() {
                 </div>
 
               </div>
-      {rejectMutation.isError && <div role="alert" className="rounded-xl border border-[var(--color-danger)] bg-[var(--color-danger-subtle)] p-4 text-sm text-[var(--color-danger)]">Alert rejection failed: {rejectMutation.error instanceof Error ? rejectMutation.error.message : 'The reject route is unavailable.'}</div>}
-
               <div>
                 <label className="block text-xs font-semibold text-[var(--color-text-secondary)] uppercase mb-1">
                   Notice Details

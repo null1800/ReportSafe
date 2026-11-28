@@ -14,7 +14,13 @@ export type AuditAction =
   | 'message_send'
   | 'alert_create'
   | 'alert_approve'
-  | 'alert_reject';
+  | 'alert_reject'
+  | 'officer_login'
+  | 'officer_logout'
+  | 'totp_enrolled'
+  | 'totp_disabled'
+  | 'invite_create'
+  | 'invite_redeem';
 
 export interface AuditEntry {
   actorId: string;

@@ -90,7 +90,7 @@ export async function inviteRoutes(fastify: FastifyInstance) {
     await recordAuditLog({
       actorId: actor.sub,
       actorType: 'officer',
-      action: 'report_create', // closest existing action; extend enum later
+      action: 'invite_create',
       resourceType: 'invite_token',
       resourceId: invite.id,
       outcome: 'SUCCESS',
@@ -229,7 +229,7 @@ export async function inviteRoutes(fastify: FastifyInstance) {
       await recordAuditLog({
         actorId: officer.id,
         actorType: 'officer',
-        action: 'report_access_attempt',
+        action: 'invite_redeem',
         resourceType: 'invite_token',
         resourceId: invite.id,
         outcome: 'FAILURE',
@@ -256,7 +256,7 @@ export async function inviteRoutes(fastify: FastifyInstance) {
     await recordAuditLog({
       actorId: officer.id,
       actorType: 'officer',
-      action: 'report_access_attempt',
+      action: 'invite_redeem',
       resourceType: 'invite_token',
       resourceId: invite.id,
       outcome: 'SUCCESS',

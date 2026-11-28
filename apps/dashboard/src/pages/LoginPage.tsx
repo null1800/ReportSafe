@@ -8,6 +8,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
+  const [totpRequired, setTotpRequired] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,13 +18,18 @@ export default function LoginPage() {
       const result = await officerClient.login(
         email.trim().toLowerCase(),
         password,
-        totpCode.trim() || undefined
+        totpRequired ? totpCode.trim() : undefined
       );
       saveToken(result.token);
       saveLoginOfficer(result.officer);
       navigate('/inbox');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Authentication failed. Please check your credentials.');
+      if (err instanceof Error && (err.message.includes('Two-factor authentication code') || (err as any).code === 'TOTP_REQUIRED')) {
+        setTotpRequired(true);
+        setError('Please enter the 6-digit code from your authenticator app.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Authentication failed. Please check your credentials.');
+      }
     } finally { setLoading(false); }
   }
 
@@ -44,22 +50,45 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <label className="block space-y-1.5">
               <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">Email</span>
-              <input type="email" required autoComplete="email" placeholder="name@reportsafe.zm" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+              <input type="email" required autoComplete="email" disabled={totpRequired} placeholder="name@reportsafe.zm" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
             </label>
             <label className="block space-y-1.5">
               <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">Password</span>
-              <input type="password" required autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+              <input type="password" required autoComplete="current-password" disabled={totpRequired} placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
             </label>
-            <label className="block space-y-1.5">
-              <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                Authenticator code
-              </span>
-              <span className="block text-xs text-slate-500 dark:text-slate-400">Enter your two-step verification code.</span>
-              <input type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="6-digit code" value={totpCode} onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} className={inputClass} />
-            </label>
-            <button type="submit" disabled={loading || !email.includes('@') || !password} className="flex w-full items-center justify-center rounded-lg bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
-              {loading ? 'Signing in…' : 'Sign in securely'}
+            {totpRequired && (
+              <label className="block space-y-1.5 animate-in fade-in">
+                <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">2FA Authenticator Code</span>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  maxLength={6}
+                  inputMode="numeric"
+                  pattern="\d{6}"
+                  placeholder="123456"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
+                  className={inputClass}
+                />
+              </label>
+            )}
+            <button type="submit" disabled={loading || !email.includes('@') || !password || (totpRequired && totpCode.length !== 6)} className="flex w-full items-center justify-center rounded-lg bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+              {loading ? 'Signing in…' : totpRequired ? 'Verify & Sign in' : 'Sign in securely'}
             </button>
+            {totpRequired && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTotpRequired(false);
+                  setTotpCode('');
+                  setError(null);
+                }}
+                className="w-full text-center text-xs text-blue-600 hover:underline dark:text-blue-400 mt-2"
+              >
+                Back to email & password
+              </button>
+            )}
           </form>
 
           <p className="mt-4 text-center text-xs leading-5 text-slate-500 dark:text-slate-400">Need help signing in? Contact your supervisor.</p>

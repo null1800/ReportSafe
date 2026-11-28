@@ -84,6 +84,8 @@ describe('officer alert rejection and audit logs (real PostgreSQL)', () => {
       { actorId: 'integration-system', actorType: 'system', action: 'alert_reject', resourceType: 'alert', resourceId: one!.id, outcome: 'SUCCESS', metadata: { latitude: 12.3, recoverySecret: 'hidden' } },
       { actorId: 'integration-system', actorType: 'system', action: 'alert_reject', resourceType: 'alert', resourceId: two!.id, outcome: 'SUCCESS' },
       { actorId: ids.sup2, actorType: 'officer', action: 'alert_reject', resourceType: 'alert', resourceId: foreign!.id, outcome: 'SUCCESS' },
+      { actorId: 'integration-system', actorType: 'system', action: 'alert_reject', resourceType: 'alert', resourceId: 'ALT-101', outcome: 'SUCCESS' },
+      { actorId: 'integration-system', actorType: 'system', action: 'report_view', resourceType: 'report', resourceId: 'RS-7K4M-92QX', outcome: 'SUCCESS' },
     ]);
     const url = '/api/v1/officers/audit-logs?limit=1&offset=0&action=alert_reject';
     const response = await app.inject({ method: 'GET', url, headers: await auth(ids.sup1, 'supervisor', ids.station1) });
@@ -97,5 +99,8 @@ describe('officer alert rejection and audit logs (real PostgreSQL)', () => {
     const secondPage = await app.inject({ method: 'GET', url: '/api/v1/officers/audit-logs?limit=1&offset=1&action=alert_reject', headers: await auth(ids.sup1, 'supervisor', ids.station1) });
     expect(secondPage.json().logs[0].id).not.toBe(body.logs[0].id);
     expect((await app.inject({ method: 'GET', url: '/api/v1/officers/audit-logs', headers: await auth(ids.officer, 'officer', ids.station1) })).statusCode).toBe(403);
+
+    const adminResponse = await app.inject({ method: 'GET', url: '/api/v1/officers/audit-logs', headers: await auth(ids.sup1, 'admin', ids.station1) });
+    expect(adminResponse.statusCode).toBe(200);
   });
 });

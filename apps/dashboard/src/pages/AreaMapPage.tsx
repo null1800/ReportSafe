@@ -1,103 +1,355 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
-import { categoryLabels, lusakaAreas } from '@reportsafe/ui-tokens';
-import type { OfficerReport } from '@reportsafe/api-client';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { statusLabels } from '@reportsafe/ui-tokens';
 import { officerClient } from '../lib/api';
-import PageHeader from '../components/PageHeader';
+import { loadGeoHierarchy } from '../features/area-map/geo-data';
+import {
+  EMPTY_COUNTS,
+  type Counts,
+  LEVEL_LABEL,
+  aggregate,
+  buildHeatFeatures,
+  buildIndex,
+  buildMapFeatures,
+  busiestChild,
+  childrenLabel,
+  featureBounds,
+  indexBoundaries,
+  normaliseName,
+  pathTo,
+} from '../features/area-map/geo-hierarchy';
+import { DENSITY_STEPS, type MapDisplayMode } from '../features/area-map/GeoMap';
+import './AreaMapPage.css';
 
-const areaPolygons = [
-  { points: '24,28 212,20 222,116 44,138', x: 119, y: 75 },
-  { points: '218,20 418,28 406,134 225,116', x: 316, y: 73 },
-  { points: '424,31 610,43 594,150 410,135', x: 510, y: 83 },
-  { points: '44,145 224,122 237,234 58,255', x: 140, y: 186 },
-  { points: '230,123 405,141 420,252 242,235', x: 323, y: 188 },
-  { points: '412,142 588,156 570,273 425,255', x: 500, y: 204 },
-  { points: '64,264 240,242 273,343 96,350', x: 169, y: 300 },
-  { points: '247,244 418,261 446,348 280,344', x: 345, y: 298 },
-  { points: '426,260 567,280 550,350 452,346', x: 500, y: 304 },
-];
+// MapLibre is large; keep it out of the main bundle.
+const GeoMap = lazy(() => import('../features/area-map/GeoMap'));
+
+const titleCase = (s: string) =>
+  s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
 export default function AreaMapPage() {
   const navigate = useNavigate();
-  const [selectedArea, setSelectedArea] = useState<string>(lusakaAreas[0]);
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['officer-area-map'],
-    queryFn: () => officerClient.listReports({ limit: 100 }),
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [category, setCategory] = useState<string | null>(null);
+  const [mode, setMode] = useState<MapDisplayMode>('boundaries');
+
+  const geoQuery = useQuery({
+    queryKey: ['geo-hierarchy'],
+    queryFn: ({ signal }) => loadGeoHierarchy(signal),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const reportsQuery = useQuery({
+    queryKey: ['officer-reports', 'area-map'],
+    queryFn: () => officerClient.listReports(),
   });
 
-  const areas = useMemo(() => lusakaAreas.map((name) => {
-    const cases = (data?.reports ?? []).filter((report: OfficerReport) => report.areaCode?.toLowerCase() === name.toLowerCase());
-    const categories = cases.reduce<Record<string, number>>((counts, report) => {
-      counts[report.category] = (counts[report.category] ?? 0) + 1;
-      return counts;
-    }, {});
-    const topCategories = Object.entries(categories).sort((a, b) => b[1] - a[1]).slice(0, 3);
-    return {
-      name,
-      cases,
-      categories,
-      topCategories,
-      newCount: cases.filter((report) => report.status === 'new').length,
-      inReviewCount: cases.filter((report) => report.status === 'in_progress').length,
-      activeCount: cases.filter((report) => report.status === 'new' || report.status === 'in_progress').length,
-    };
-  }), [data]);
-  const selected = areas.find((area) => area.name === selectedArea) ?? areas[0];
-  const totalCases = data?.reports.length ?? 0;
-  const maxCategoryCount = Math.max(1, ...(selected?.topCategories.map(([, count]) => count) ?? []));
-  const goToInbox = (area: string) => navigate(`/inbox?area=${encodeURIComponent(area)}`);
+  const reports = useMemo(() => reportsQuery.data?.reports ?? [], [reportsQuery.data]);
+  const categories = useMemo(() => [...new Set(reports.map((r) => r.category))].sort(), [reports]);
+  const visibleReports = useMemo(
+    () => (category ? reports.filter((r) => r.category === category) : reports),
+    [reports, category],
+  );
 
-  return <div className="flex flex-col gap-6">
-    <PageHeader
-      eyebrow="Operations / District view"
-      title="Incident Map"
-      description="Live caseloads aggregated by Lusaka policing area from station report records."
-      actions={<div className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-900"><svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6l-7-3Z"/><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6"/></svg><span>Area-level aggregation</span></div>}
-    />
+  const geo = geoQuery.data;
+  const index = useMemo(() => (geo ? buildIndex(geo.nodes) : null), [geo]);
+  const boundaries = useMemo(() => (geo ? indexBoundaries(geo.boundaries) : null), [geo]);
+  const { counts, unmapped } = useMemo(
+    () => (index ? aggregate(visibleReports, index) : { counts: new Map<string, Counts>(), unmapped: 0 }),
+    [index, visibleReports],
+  );
 
-    {isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900"><span>Could not load live area report data.</span><button onClick={() => refetch()} className="font-bold underline">Retry</button></div>}
+  if (geoQuery.isError) {
+    return (
+      <section className="area-map">
+        <h1>Dynamic Incident Map — Lusaka</h1>
+        <p role="alert" className="area-map__error">
+          Map boundaries could not be loaded. {geoQuery.error.message}. Run <code>npm run build:geo</code>{' '}
+          and make sure the generated file is served.
+        </p>
+      </section>
+    );
+  }
+  if (!geo || !index || !boundaries) {
+    return (
+      <section className="area-map">
+        <h1>Dynamic Incident Map — Lusaka</h1>
+        <p role="status">Loading map boundaries…</p>
+      </section>
+    );
+  }
 
-    <section className="grid items-stretch gap-4 lg:grid-cols-12" aria-label="Interactive area map and selected area details">
-      <div className="flex flex-col gap-4 rounded-lg border border-[#C4C6CF] bg-white p-4 sm:p-5 lg:col-span-7">
-        <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Lusaka Policing Areas</h2><p className="mt-1 text-xs text-[#44474E]">Choose an area to inspect its report distribution.</p></div><span className="shrink-0 rounded bg-[#F4F3F7] px-2.5 py-1.5 font-mono text-[10px] text-[#44474E]">{isLoading ? 'Loading…' : `${totalCases} recent reports`}</span></div>
-        <div className="rounded-lg border border-[#C4C6CF] bg-[#F4F3F7] p-2 sm:p-3">
-          {isLoading ? <div className="h-64 animate-pulse rounded bg-[#E9E7EB] sm:h-[360px]"/> : <svg viewBox="0 0 640 380" className="h-auto w-full" role="group" aria-label="Schematic, interactive diagram of Lusaka areas. Not to scale.">
-            {areas.map((area, index) => {
-              const polygon = areaPolygons[index];
-              const active = selectedArea === area.name;
-              const fill = active ? '#1B365D' : area.newCount > 0 ? '#FFE0B2' : area.cases.length > 0 ? '#D7E0F5' : '#E9E7EB';
-              const labelColor = active ? '#FFFFFF' : '#1A1B1E';
-              return <g key={area.name} role="button" tabIndex={0} aria-label={`${area.name}, ${area.cases.length} reports, ${area.newCount} new`} aria-pressed={active} onClick={() => setSelectedArea(area.name)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedArea(area.name); } }} className="cursor-pointer outline-none">
-                <polygon points={polygon.points} fill={fill} stroke={active ? '#002046' : '#74777F'} strokeWidth={active ? 3 : 1.5} className="transition-colors hover:brightness-95"/>
-                <text x={polygon.x} y={polygon.y} textAnchor="middle" fill={labelColor} fontFamily="Arial, sans-serif" fontSize={area.name.length > 12 ? 12 : 14} fontWeight="700" pointerEvents="none">{area.name}</text>
-                <text x={polygon.x} y={polygon.y + 20} textAnchor="middle" fill={labelColor} fontFamily="monospace" fontSize="11" pointerEvents="none">{area.cases.length} reports</text>
-              </g>;
-            })}
-          </svg>}
+  // Derive focus from URL params (?district=&area=) so selection/zoom survives refresh
+  const districts = index.childrenOf(index.root.id);
+  const districtParam = searchParams.get('district');
+  const areaParam = searchParams.get('area');
+
+  const activeDistrict = districtParam
+    ? (districts.find((d) => normaliseName(d.name) === normaliseName(districtParam)) ?? null)
+    : null;
+  const activeArea =
+    activeDistrict && areaParam
+      ? (index
+          .childrenOf(activeDistrict.id)
+          .find((a) => normaliseName(a.name) === normaliseName(areaParam)) ?? null)
+      : null;
+
+  const focus = activeArea ?? activeDistrict ?? index.root;
+  const children = index.childrenOf(focus.id);
+  const trail = pathTo(index, focus.id);
+
+  // Dim sibling districts when focused inside a district or area
+  const dimmedNodes = activeDistrict
+    ? districts.filter((d) => d.id !== activeDistrict.id)
+    : undefined;
+  const provinceNode = activeDistrict ? index.root : undefined;
+
+  const features = buildMapFeatures(children, boundaries, counts, { dimmedNodes, provinceNode });
+  const heatFeatures = buildHeatFeatures(children, counts);
+
+  const provinceBoundary = boundaries.get(index.root.id);
+  const provinceBounds = provinceBoundary
+    ? featureBounds({ type: 'FeatureCollection', features: [provinceBoundary] })
+    : featureBounds(features);
+
+  const focusPoly = focus.id !== index.root.id ? boundaries.get(focus.id) : undefined;
+  const focusBounds = focusPoly
+    ? featureBounds({ type: 'FeatureCollection', features: [focusPoly] })
+    : featureBounds(buildMapFeatures(children, boundaries, counts));
+
+  const hasApproximate = children.some((c) => !boundaries.has(c.id));
+
+  // Until the officer picks something, preselect the busiest place in view.
+  const busiest = [...children].sort(
+    (a, b) => (counts.get(b.id)?.total ?? 0) - (counts.get(a.id)?.total ?? 0),
+  )[0];
+  const defaultId = busiest && (counts.get(busiest.id)?.total ?? 0) > 0 ? busiest.id : null;
+  const selectedId =
+    pickedId && children.some((c) => c.id === pickedId) ? pickedId : defaultId;
+  const selected = selectedId ? (index.byId.get(selectedId) ?? null) : null;
+  const selectedCounts = selected ? (counts.get(selected.id) ?? EMPTY_COUNTS) : EMPTY_COUNTS;
+  const selectedHasChildren = selected ? index.childrenOf(selected.id).length > 0 : false;
+  const selectedBusiestChild = selected ? busiestChild(selected.id, index, counts) : null;
+  const plural = childrenLabel(children);
+
+  const goTo = (id: string) => {
+    const target = index.byId.get(id);
+    if (!target) return;
+    const nodeTrail = pathTo(index, target.id);
+    const next = new URLSearchParams(searchParams);
+    next.delete('district');
+    next.delete('area');
+    const dist = nodeTrail.find((n) => n.level === 'district');
+    const area = nodeTrail.find((n) => n.level === 'area');
+    if (dist) next.set('district', dist.name);
+    if (area) next.set('area', area.name);
+    setSearchParams(next, { replace: true });
+    setPickedId(null);
+  };
+
+  return (
+    <section className="area-map">
+      <header className="area-map__header">
+        <div>
+          <h1>Dynamic Incident Map — Lusaka</h1>
+          <p className="area-map__privacy">Exact GPS restricted · Area-level aggregation</p>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#44474E]"><span className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm border border-[#74777F] bg-[#E9E7EB]"/>No new reports <span className="ml-2 h-3 w-3 rounded-sm bg-[#FFE0B2]"/>Includes new reports</span><span className="font-semibold">Schematic area view · not to scale</span></div>
+        <p className="area-map__window">{`Window: Recent · ${visibleReports.length} Cases`}</p>
+      </header>
+
+      <div className="area-map__controls">
+        <nav aria-label="Map location" className="area-map__crumbs">
+          {trail.map((n, i) =>
+            i === trail.length - 1 ? (
+              <span key={n.id} aria-current="location">{n.name}</span>
+            ) : (
+              <button key={n.id} type="button" onClick={() => goTo(n.id)}>{n.name}</button>
+            ),
+          )}
+        </nav>
+
+        <div className="area-map__toolbar-right">
+          <label className="area-map__district-picker">
+            <span>District</span>
+            <select
+              aria-label="Select district"
+              value={activeDistrict?.id ?? ''}
+              onChange={(e) => goTo(e.target.value || index.root.id)}
+            >
+              <option value="">All Lusaka Province</option>
+              {districts.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="area-map__mode-toggle" role="group" aria-label="Map display mode">
+            <button
+              type="button"
+              aria-pressed={mode === 'boundaries'}
+              onClick={() => setMode('boundaries')}
+            >
+              Boundaries
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === 'heat'}
+              onClick={() => setMode('heat')}
+            >
+              Heat
+            </button>
+          </div>
+        </div>
       </div>
 
-      <aside className="flex flex-col justify-between gap-5 rounded-lg border border-[#C4C6CF] bg-white p-5 lg:col-span-5">
-        {selected ? <>
-          <div className="flex flex-col gap-5">
-            <div className="flex items-start justify-between gap-2 border-b border-[#C4C6CF] pb-3"><div><span className="text-[10px] font-bold uppercase tracking-wide text-[#44474E]">Selected policing area</span><h2 className="mt-1 text-xl font-bold">{selected.name}</h2></div><span className="rounded-full bg-[#FFE0B2] px-2.5 py-1 text-xs font-bold tabular-nums text-[#4A2500]">{selected.newCount} New</span></div>
-            <div className="grid grid-cols-2 gap-3"><div className="rounded border border-[#C4C6CF] bg-[#F4F3F7] p-3"><span className="text-[10px] font-bold uppercase tracking-wide text-[#44474E]">Active cases</span><p className="mt-1 text-2xl font-bold tabular-nums">{selected.activeCount}</p></div><div className="rounded border border-[#C4C6CF] bg-[#F4F3F7] p-3"><span className="text-[10px] font-bold uppercase tracking-wide text-[#44474E]">In review</span><p className="mt-1 text-2xl font-bold tabular-nums">{selected.inReviewCount}</p></div></div>
-            <div><h3 className="mb-3 text-sm font-bold">Category distribution</h3>{selected.topCategories.length ? <div className="space-y-3">{selected.topCategories.map(([category, count], index) => <div key={category}><div className="mb-1 flex justify-between gap-2 text-xs"><span>{categoryLabels[category as keyof typeof categoryLabels] ?? category}</span><span className="font-mono tabular-nums">{count} ({Math.round(count / Math.max(1, selected.cases.length) * 100)}%)</span></div><div className="h-2 overflow-hidden rounded-full bg-[#E9E7EB]"><div className={`h-full rounded-full ${index === 0 ? 'bg-[#002046]' : index === 1 ? 'bg-[#0B57D0]' : 'bg-[#8C4A00]'}`} style={{ width: `${count / maxCategoryCount * 100}%` }}/></div></div>)}</div> : <p className="text-sm text-[#44474E]">No reports are recorded for this area in the current result set.</p>}</div>
-          </div>
-          <button onClick={() => goToInbox(selected.name)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded bg-[#002046] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#1B365D]">Filter Inbox by {selected.name}<span aria-hidden="true">→</span></button>
-        </> : <p className="text-sm text-[#44474E]">Select an area to view report distribution.</p>}
-      </aside>
-    </section>
+      <div className="area-map__filters" role="group" aria-label="Filter by category">
+        <button type="button" aria-pressed={category === null} onClick={() => setCategory(null)}>
+          All
+        </button>
+        {categories.map((c) => (
+          <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}>
+            {titleCase(c)}
+          </button>
+        ))}
+      </div>
 
-    <section aria-label="District caseload summary" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-2"><div><h2 className="text-lg font-bold">All Lusaka Areas</h2><p className="mt-1 text-xs text-[#44474E]">Live caseload summary from the recent report window.</p></div><button onClick={() => refetch()} className="min-h-10 rounded border border-[#C4C6CF] bg-white px-3 py-2 text-xs font-bold text-[#002046] hover:bg-[#F4F3F7]">Refresh data</button></div>
-      <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">{areas.map((area) => <article key={area.name} className="flex h-full flex-col justify-between gap-4 rounded-lg border border-[#C4C6CF] bg-white p-5">
-        <div className="flex flex-col gap-3"><header className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-bold">{area.name}</h3><p className="mt-1 text-xs text-[#44474E]">{area.activeCount} active · {area.cases.length} total reports</p></div><span className={`rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${area.newCount ? 'bg-[#FFE0B2] text-[#4A2500]' : 'bg-[#D3F2D8] text-[#0A3817]'}`}>{area.newCount} New</span></header><p className="text-sm text-[#44474E]">{area.topCategories.length ? area.topCategories.map(([category, count]) => `${categoryLabels[category as keyof typeof categoryLabels] ?? category} (${count})`).join(' · ') : 'No reports in this area yet.'}</p></div>
-        <footer className="flex justify-end border-t border-[#C4C6CF] pt-3"><button onClick={() => goToInbox(area.name)} className="inline-flex items-center gap-1 text-sm font-bold text-[#002046] hover:underline">Filter Inbox by Area<span aria-hidden="true">→</span></button></footer>
-      </article>)}</div>
+      <div className="area-map__body">
+        <div
+          className="area-map__map"
+          role="region"
+          aria-label={`Cartographic incident density map of ${focus.name} ${plural}`}
+        >
+          <Suspense fallback={<p role="status">Loading map…</p>}>
+            <GeoMap
+              features={features}
+              heatFeatures={heatFeatures}
+              mode={mode}
+              selectedId={selectedId}
+              maxBounds={provinceBounds}
+              focusBounds={focusBounds}
+              onSelect={setPickedId}
+            />
+          </Suspense>
+          <ul className="area-map__legend" aria-label="Legend: reports per place">
+            {DENSITY_STEPS.map((s) => (
+              <li key={s.label}>
+                <span className="area-map__legend-swatch" style={{ background: s.color }} aria-hidden="true" />{' '}
+                {s.label}
+              </li>
+            ))}
+            {hasApproximate && (
+              <li>
+                <span className="area-map__legend-bubble" aria-hidden="true" />{' '}
+                approximate location, boundary not available
+              </li>
+            )}
+          </ul>
+        </div>
+
+        <aside className="area-map__side">
+          <h2>{children.length > 0 ? `Showing ${plural} in ${focus.name}` : focus.name}</h2>
+          <ul className="area-map__list" aria-label={`${plural} in ${focus.name}`}>
+            {children.map((n) => {
+              const c = counts.get(n.id) ?? EMPTY_COUNTS;
+              return (
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    aria-pressed={n.id === selectedId}
+                    aria-label={`${n.name}, ${c.total} reports, ${c.fresh} new`}
+                    onClick={() => setPickedId(n.id)}
+                  >
+                    <span>{n.name}</span>
+                    <span>{c.total}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="area-map__inspector" aria-live="polite">
+            {selected ? (
+              <>
+                <h3>{selected.name}</h3>
+                <p>
+                  {LEVEL_LABEL[selected.level]} · {selectedCounts.total} reports · {selectedCounts.fresh} new
+                </p>
+
+                {selectedBusiestChild && (
+                  <p>
+                    Busiest sub-area: <strong>{selectedBusiestChild.node.name}</strong> ({selectedBusiestChild.total}{' '}
+                    {selectedBusiestChild.total === 1 ? 'report' : 'reports'})
+                  </p>
+                )}
+
+                {Object.keys(selectedCounts.categories).length > 0 && (
+                  <div>
+                    <h4>By category</h4>
+                    <ul>
+                      {Object.entries(selectedCounts.categories).map(([k, v]) => (
+                        <li key={k}>{titleCase(k)}: {v}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {Object.keys(selectedCounts.statuses).length > 0 && (
+                  <div>
+                    <h4>By status</h4>
+                    <ul>
+                      {Object.entries(selectedCounts.statuses).map(([k, v]) => (
+                        <li key={k}>
+                          {statusLabels[k as keyof typeof statusLabels] ?? titleCase(k)}: {v}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="area-map__actions">
+                  {selectedHasChildren && (
+                    <button type="button" onClick={() => goTo(selected.id)}>
+                      {`Drill into ${selected.name}`}
+                    </button>
+                  )}
+                  {(selected.level === 'area' || selected.level === 'community') && (
+                    <button
+                      type="button"
+                      className={selectedHasChildren ? 'area-map__btn-secondary' : undefined}
+                      onClick={() => {
+                        const areaValue = encodeURIComponent(selected.areaCode ?? selected.name);
+                        const catParam = category ? `&category=${encodeURIComponent(category)}` : '';
+                        navigate(`/inbox?area=${areaValue}${catParam}`);
+                      }}
+                    >
+                      {`Filter Inbox by ${selected.name}`}
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p>
+                {children.length > 0
+                  ? 'No reports in this view yet. Select a place to inspect it.'
+                  : 'Nothing further to drill into.'}
+              </p>
+            )}
+          </div>
+
+          {unmapped > 0 && (
+            <p className="area-map__note">
+              {unmapped} {unmapped === 1 ? 'report' : 'reports'} could not be matched to a boundary
+              and {unmapped === 1 ? 'is' : 'are'} not shown on the map.
+            </p>
+          )}
+        </aside>
+      </div>
+
+      {geo.sources && <footer className="area-map__sources">Boundaries: {geo.sources.join(' · ')}</footer>}
     </section>
-    <p className="text-[11px] text-[#44474E]">Counts are aggregated from up to the 100 most recent reports returned by the service. The diagram is schematic and does not show exact locations or official area boundaries.</p>
-  </div>;
+  );
 }

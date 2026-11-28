@@ -7,7 +7,6 @@ import type { ReportStatus } from '@reportsafe/ui-tokens';
 import { officerClient, getCurrentOfficer } from '../lib/api';
 import StatusChip from '../components/StatusChip';
 import PageHeader from '../components/PageHeader';
-import MetricCard from '../components/MetricCard';
 
 const STATUS_FILTERS: { value: string; label: string }[] = [
   { value: 'all', label: 'All Cases' },
@@ -38,10 +37,11 @@ export default function InboxPage() {
 
   // Read initial filter from URL parameters
   const initialStatus = searchParams.get('status') ?? 'all';
+  const initialCategory = searchParams.get('category') ?? 'all';
   const initialArea = searchParams.get('area') ?? '';
 
   const [selectedStatus, setSelectedStatus] = useState<string>(initialStatus);
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [selectedStationId, setSelectedStationId] = useState('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [areaFilter, setAreaFilter] = useState(initialArea);
@@ -101,49 +101,6 @@ export default function InboxPage() {
         ? Date.parse(b.createdAt) - Date.parse(a.createdAt)
         : Date.parse(a.createdAt) - Date.parse(b.createdAt)
     );
-
-  const kpis = useMemo(() => {
-    const resolved30d = allReports.filter(
-      (r: OfficerReport) => r.status === 'resolved' && Date.now() - Date.parse(r.updatedAt) <= 30 * 86400000
-    ).length;
-    const triageCount = allReports.filter((r: OfficerReport) => r.status === 'new').length;
-
-    return [
-      {
-        label: 'Active incidents',
-        count: allReports.filter((r: OfficerReport) => r.status === 'new' || r.status === 'in_progress').length,
-        statusKey: 'all',
-        description: 'Open reports in the current window',
-        tone: 'blue' as const,
-        icon: '▣',
-      },
-      {
-        label: 'Needs triage',
-        count: triageCount,
-        statusKey: 'new',
-        description: triageCount > 0 ? 'Requires officer first review' : 'All incoming reports triaged',
-        tone: 'amber' as const,
-        icon: '!',
-        urgent: triageCount > 0,
-      },
-      {
-        label: 'In review',
-        count: allReports.filter((r: OfficerReport) => r.status === 'in_progress').length,
-        statusKey: 'in_progress',
-        description: 'Under active investigation',
-        tone: 'violet' as const,
-        icon: '⌕',
-      },
-      {
-        label: 'Resolved · 30 days',
-        count: resolved30d,
-        statusKey: 'resolved',
-        description: 'Updated within the last 30 days',
-        tone: 'green' as const,
-        icon: '✓',
-      },
-    ];
-  }, [allReports]);
 
   const statusCounts = useMemo(
     () =>
@@ -218,27 +175,6 @@ export default function InboxPage() {
           </div>
         }
       />
-
-      {/* KPI Metric Strip with Interactive Status Filtering */}
-      <section aria-label="Case volume summary" className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-        {kpis.map((item) => (
-          <div
-            key={item.label}
-            onClick={() => handleStatusFilter(item.statusKey)}
-            className="cursor-pointer"
-          >
-            <MetricCard
-              label={item.label}
-              value={item.count}
-              description={item.description}
-              tone={item.tone}
-              icon={item.icon}
-              urgent={item.urgent}
-              loading={isLoading && !summaryData}
-            />
-          </div>
-        ))}
-      </section>
 
       {/* Error Banner */}
       {isError && (
@@ -341,7 +277,7 @@ export default function InboxPage() {
         )}
       </div>
 
-      {/* Status Filter Tabs with Counts */}
+      {/* Status filters carry the case counts to keep the inbox focused on the queue. */}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
         {STATUS_FILTERS.map((filter) => {
           const isActive = selectedStatus === filter.value;

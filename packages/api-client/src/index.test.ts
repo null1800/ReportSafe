@@ -27,7 +27,7 @@ describe('API client HTTP contracts', () => {
     vi.stubGlobal('fetch', fetchMock);
     const result = await createCitizenClient(config).getReportStatus(REF, SECRET);
     expect(fetchMock).toHaveBeenNthCalledWith(1, 'http://localhost:3001/api/v1/reports/session', expect.objectContaining({ method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ publicReference: REF, recoverySecret: SECRET }) }));
-    expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://localhost:3001/api/v1/reports/me', expect.objectContaining({ method: 'GET', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-report-session': 'citizen-session' }, body: undefined }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://localhost:3001/api/v1/reports/me', expect.objectContaining({ method: 'GET', headers: { Accept: 'application/json', 'x-report-session': 'citizen-session' }, body: undefined }));
     expect(result.report.publicReference).toBe(REF);
   });
 
@@ -47,7 +47,7 @@ describe('API client HTTP contracts', () => {
     const fetchMock = vi.fn().mockResolvedValue(json({ alerts: [{ id: UUID, title: 'Market notice', message: 'Use the well-lit entrance after dark.', targetArea: 'MATERO', expiresAt: null, createdAt: NOW }] }));
     vi.stubGlobal('fetch', fetchMock);
     const result = await createCitizenClient(config).getAlerts('MATERO');
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3001/api/v1/alerts?areaCode=MATERO', expect.objectContaining({ method: 'GET', headers: { 'Content-Type': 'application/json', Accept: 'application/json' } }));
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3001/api/v1/alerts?areaCode=MATERO', expect.objectContaining({ method: 'GET', headers: { Accept: 'application/json' } }));
     expect(result[0]?.targetArea).toBe('MATERO');
   });
 
@@ -57,6 +57,13 @@ describe('API client HTTP contracts', () => {
     const result = await createOfficerClient(config).login('a@example.com', 'pw');
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:3001/api/v1/officers/login', expect.objectContaining({ method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ email: 'a@example.com', password: 'pw' }) }));
     expect(result.officer.name).toBe('Officer A');
+  });
+
+  it('supports same-origin API requests when no API origin is configured', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ reports: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    await createOfficerClient({ ...config, baseUrl: '' }).listReports();
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/officers/reports', expect.objectContaining({ method: 'GET' }));
   });
 
   it('lists, creates and approves officer alerts through their actual routes', async () => {
@@ -76,7 +83,7 @@ describe('API client HTTP contracts', () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe('http://localhost:3001/api/v1/officers/alerts');
     expect(fetchMock.mock.calls[1]?.[1]).toEqual(expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer officer-jwt' }), body: JSON.stringify({ title: 'Night patrols', message: 'Use the market entrance.', targetArea: 'MATERO' }) }));
     expect(fetchMock.mock.calls[2]?.[0]).toBe(`http://localhost:3001/api/v1/officers/alerts/${UUID}/approve`);
-    expect(fetchMock.mock.calls[2]?.[1]).toEqual(expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer officer-jwt' }), body: undefined }));
+    expect(fetchMock.mock.calls[2]?.[1]).toEqual(expect.objectContaining({ method: 'POST', headers: { Accept: 'application/json', Authorization: 'Bearer officer-jwt' }, body: undefined }));
   });
 
   it('calls reject and parses its response, and lists filtered audit logs', async () => {
@@ -86,7 +93,7 @@ describe('API client HTTP contracts', () => {
     await expect(client.rejectAlert(UUID)).rejects.toMatchObject({ status: 404 });
     await expect(client.getAuditLogs()).rejects.toMatchObject({ status: 404 });
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`http://localhost:3001/api/v1/officers/alerts/${UUID}/reject`);
-    expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer officer-jwt' }) }));
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ method: 'POST', headers: { Accept: 'application/json', Authorization: 'Bearer officer-jwt' }, body: undefined }));
     expect(fetchMock.mock.calls[1]?.[0]).toBe('http://localhost:3001/api/v1/officers/audit-logs');
     expect(fetchMock.mock.calls[1]?.[1]).toEqual(expect.objectContaining({ method: 'GET', headers: expect.objectContaining({ Authorization: 'Bearer officer-jwt' }) }));
   });
@@ -120,7 +127,7 @@ describe('API client HTTP contracts', () => {
     const fetchMock = vi.fn().mockResolvedValue(json({ reports: [{ id: UUID, publicReference: REF, category: 'theft', description: 'A bicycle was taken outside the market.', status: 'new', areaCode: 'MATERO', stationId: STATION, createdAt: NOW, updatedAt: NOW }] }));
     vi.stubGlobal('fetch', fetchMock);
     const result = await createOfficerClient(config).listReports({ status: 'new', stationId: STATION, limit: 20, offset: 40 });
-    expect(fetchMock).toHaveBeenCalledWith(`http://localhost:3001/api/v1/officers/reports?status=new&stationId=${STATION}&limit=20&offset=40`, expect.objectContaining({ method: 'GET', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer officer-jwt' } }));
+    expect(fetchMock).toHaveBeenCalledWith(`http://localhost:3001/api/v1/officers/reports?status=new&stationId=${STATION}&limit=20&offset=40`, expect.objectContaining({ method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer officer-jwt' } }));
     expect(result.reports[0]?.id).toBe(UUID);
   });
 
@@ -134,7 +141,7 @@ describe('API client HTTP contracts', () => {
     expect((await client.getReport(UUID)).report.id).toBe(UUID);
     await client.updateReportStatus(UUID, 'resolved', 'Verified with witnesses');
     expect((await client.replyToReport(UUID, 'Thanks')).message.body).toBe('Thanks');
-    expect(fetchMock.mock.calls[0]).toEqual([`http://localhost:3001/api/v1/officers/reports/${UUID}`, expect.objectContaining({ method: 'GET', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer officer-jwt' }, body: undefined })]);
+    expect(fetchMock.mock.calls[0]).toEqual([`http://localhost:3001/api/v1/officers/reports/${UUID}`, expect.objectContaining({ method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer officer-jwt' }, body: undefined })]);
     expect(fetchMock.mock.calls[1]).toEqual([`http://localhost:3001/api/v1/officers/reports/${UUID}/status`, expect.objectContaining({ method: 'PATCH', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer officer-jwt' }, body: JSON.stringify({ status: 'resolved', reason: 'Verified with witnesses' }) })]);
     expect(fetchMock.mock.calls[2]).toEqual([`http://localhost:3001/api/v1/officers/reports/${UUID}/messages`, expect.objectContaining({ method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer officer-jwt' }, body: JSON.stringify({ body: 'Thanks' }) })]);
   });

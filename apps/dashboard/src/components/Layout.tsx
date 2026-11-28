@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
-import { clearToken, getCurrentOfficer, isAuthenticated } from '../lib/api';
+import { clearToken, getCurrentOfficer, isAuthenticated, officerClient } from '../lib/api';
+import { queryClient } from '../lib/queryClient';
 import DashboardSidebar from './DashboardSidebar';
 import DashboardTopNavbar from './DashboardTopNavbar';
 
@@ -31,8 +32,14 @@ export default function Layout() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mobileNavOpen]);
 
-  function handleLogout() {
+  async function handleLogout() {
+    try {
+      await officerClient.logout();
+    } catch {
+      // Best-effort server-side revocation; always clear local state regardless
+    }
     clearToken();
+    queryClient.clear();
     navigate('/login', { replace: true });
   }
 

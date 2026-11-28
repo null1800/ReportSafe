@@ -141,7 +141,8 @@ async function request<T>(config: ApiClientConfig, method: string, path: string,
 }): Promise<T> {
   const base = config.baseUrl.replace(/\/$/, '');
   const url = `${base}/api/v1${path}`;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.auth) {
     const token = config.getAuthToken?.();
     if (token) headers.Authorization = `Bearer ${token}`;

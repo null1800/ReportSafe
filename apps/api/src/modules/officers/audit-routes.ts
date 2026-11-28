@@ -36,16 +36,16 @@ export async function auditRoutes(fastify: FastifyInstance) {
     // supported resources. Unknown resource types stay excluded for station users.
     if (actor.role !== 'admin') {
       const stationScope = or(
-        and(eq(auditLogs.resourceType, 'report'), sql`${auditLogs.resourceId}::uuid = ${reports.id}`, eq(reports.stationId, actor.stationId)),
-        and(eq(auditLogs.resourceType, 'alert'), sql`${auditLogs.resourceId}::uuid = ${alerts.id}`, eq(areas.stationId, actor.stationId)),
+        and(eq(auditLogs.resourceType, 'report'), sql`${reports.id}::text = ${auditLogs.resourceId}`, eq(reports.stationId, actor.stationId)),
+        and(eq(auditLogs.resourceType, 'alert'), sql`${alerts.id}::text = ${auditLogs.resourceId}`, eq(areas.stationId, actor.stationId)),
       );
       filters.push(stationScope!);
     }
     const where = filters.length ? and(...filters) : undefined;
     const [countRow] = await (req.rlsDb ?? db).select({ total: sql<number>`count(distinct ${auditLogs.id})::int` })
       .from(auditLogs)
-      .leftJoin(reports, and(eq(auditLogs.resourceType, 'report'), sql`${auditLogs.resourceId}::uuid = ${reports.id}`))
-      .leftJoin(alerts, and(eq(auditLogs.resourceType, 'alert'), sql`${auditLogs.resourceId}::uuid = ${alerts.id}`))
+    .leftJoin(reports, and(eq(auditLogs.resourceType, 'report'), sql`${reports.id}::text = ${auditLogs.resourceId}`))
+    .leftJoin(alerts, and(eq(auditLogs.resourceType, 'alert'), sql`${alerts.id}::text = ${auditLogs.resourceId}`))
       .leftJoin(areas, eq(areas.code, alerts.targetArea))
       .where(where);
     const rows = await (req.rlsDb ?? db).select({
@@ -53,8 +53,8 @@ export async function auditRoutes(fastify: FastifyInstance) {
       action: auditLogs.action, resourceType: auditLogs.resourceType, resourceId: auditLogs.resourceId,
       outcome: auditLogs.outcome, metadata: auditLogs.metadata, createdAt: auditLogs.createdAt,
     }).from(auditLogs)
-      .leftJoin(reports, and(eq(auditLogs.resourceType, 'report'), sql`${auditLogs.resourceId}::uuid = ${reports.id}`))
-      .leftJoin(alerts, and(eq(auditLogs.resourceType, 'alert'), sql`${auditLogs.resourceId}::uuid = ${alerts.id}`))
+      .leftJoin(reports, and(eq(auditLogs.resourceType, 'report'), sql`${reports.id}::text = ${auditLogs.resourceId}`))
+      .leftJoin(alerts, and(eq(auditLogs.resourceType, 'alert'), sql`${alerts.id}::text = ${auditLogs.resourceId}`))
       .leftJoin(areas, eq(areas.code, alerts.targetArea))
       .where(where).orderBy(desc(auditLogs.createdAt)).limit(query.limit).offset(query.offset);
     return reply.status(200).send({ logs: rows.map((row) => ({ ...row, metadata: scrubMetadata(row.metadata) })), total: Number(countRow?.total ?? 0) });

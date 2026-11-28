@@ -42,9 +42,9 @@ async function stampRlsContext(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(`SET LOCAL app.current_officer_id   = '${officerId.replace(/'/g, "''")}'`);
-    await client.query(`SET LOCAL app.current_officer_role = '${role.replace(/'/g, "''")}'`);
-    await client.query(`SET LOCAL app.current_station_id   = '${stationId.replace(/'/g, "''")}'`);
+    await client.query('SELECT set_config($1, $2, true)', ['app.current_officer_id', officerId]);
+    await client.query('SELECT set_config($1, $2, true)', ['app.current_officer_role', role]);
+    await client.query('SELECT set_config($1, $2, true)', ['app.current_station_id', stationId]);
     return { client, rlsDb: drizzle(client, { schema }) };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);

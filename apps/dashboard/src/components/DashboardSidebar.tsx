@@ -113,16 +113,17 @@ export default function DashboardSidebar({
       {/* Sidebar Header */}
       <div>
         <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
-          <div className="flex items-center gap-3">
-            <div className="grid h-9 w-9 place-items-center rounded-lg bg-[var(--brand)] text-white shadow-sm">
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current stroke-2">
-                <path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6l-7-3Z" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
-            </div>
+          <div className="flex min-w-0 items-center gap-3">
+            <picture className="block w-[118px] shrink-0">
+              <source srcSet="/reportsafe-logo.svg" media="(prefers-color-scheme: dark)" />
+              <img
+                src="/reportsafe-logo-light.svg"
+                alt="ReportSafe"
+                className="block h-auto max-h-10 w-full object-contain object-left"
+              />
+            </picture>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-bold text-sm tracking-tight text-[var(--text-primary)]">ReportSafe</span>
                 <span className="rounded bg-[var(--brand-light)] px-1.5 py-0.2 text-[9px] font-bold text-[var(--brand-ink)] uppercase">
                   {officer.role || 'Officer'}
                 </span>

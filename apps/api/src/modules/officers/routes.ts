@@ -89,12 +89,14 @@ export async function officerRoutes(fastify: FastifyInstance) {
       throw new UnauthorizedError('Invalid email or password');
     }
 
+    // Enforce TOTP second factor when enrolled
     if (officer.totpSecretEnc) {
-      const verification = input.totpCode
-        ? verifySync({ secret: officer.totpSecretEnc, token: input.totpCode })
-        : null;
-      if (!verification?.valid) {
-        throw new UnauthorizedError('A valid TOTP code is required');
+      if (!input.totpCode) {
+        throw new AppError('Two-factor authentication code is required', 401, 'TOTP_REQUIRED');
+      }
+      const totpValid = verifySync({ secret: officer.totpSecretEnc, token: input.totpCode });
+      if (!totpValid) {
+        throw new UnauthorizedError('Invalid two-factor authentication code');
       }
     }
 
@@ -103,6 +105,15 @@ export async function officerRoutes(fastify: FastifyInstance) {
       role: officer.role,
       stationId: officer.stationId,
       badgeNumber: officer.badgeNumber,
+    });
+
+    await recordAuditLog({
+      actorId: officer.id,
+      actorType: 'officer',
+      action: 'officer_login',
+      resourceType: 'officer',
+      resourceId: officer.id,
+      outcome: 'SUCCESS',
     });
 
     return reply.status(200).send({
@@ -127,11 +138,10 @@ export async function officerRoutes(fastify: FastifyInstance) {
     await recordAuditLog({
       actorId: req.officer!.sub,
       actorType: 'officer',
-      action: 'report_view',
+      action: 'officer_logout',
       resourceType: 'officer',
       resourceId: req.officer!.sub,
       outcome: 'SUCCESS',
-      metadata: { action: 'logout' },
     });
     return reply.status(200).send({ revoked: true });
   });
@@ -270,11 +280,10 @@ export async function officerRoutes(fastify: FastifyInstance) {
     await recordAuditLog({
       actorId: officerId,
       actorType: 'officer',
-      action: 'report_view',
+      action: 'totp_enrolled',
       resourceType: 'officer',
       resourceId: officerId,
       outcome: 'SUCCESS',
-      metadata: { action: 'totp_enrolled' },
     });
 
     return reply.status(200).send({
@@ -325,11 +334,10 @@ export async function officerRoutes(fastify: FastifyInstance) {
     await recordAuditLog({
       actorId: officerId,
       actorType: 'officer',
-      action: 'report_view',
+      action: 'totp_disabled',
       resourceType: 'officer',
       resourceId: officerId,
       outcome: 'SUCCESS',
-      metadata: { action: 'totp_disabled' },
     });
 
     return reply.status(200).send({

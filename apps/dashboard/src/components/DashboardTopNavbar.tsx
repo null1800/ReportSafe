@@ -83,14 +83,14 @@ export default function DashboardTopNavbar({
     .toUpperCase();
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface-1)]/90 px-4 md:px-6 backdrop-blur-md">
+    <header className="sticky top-0 z-30 flex h-[68px] shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface-1)] px-4 shadow-sm md:px-7">
       {/* Left: Mobile hamburger + Dynamic Breadcrumbs */}
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-3 sm:gap-4">
         <button
           type="button"
           aria-label="Open navigation menu"
           onClick={onOpenMobileNav}
-          className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--border)] bg-[var(--surface-1)] text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] lg:hidden"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[var(--border)] bg-[var(--surface-1)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] lg:hidden"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
             <line x1="3" y1="12" x2="21" y2="12" />
@@ -99,25 +99,24 @@ export default function DashboardTopNavbar({
           </svg>
         </button>
 
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[9px] font-bold tracking-widest text-[var(--text-muted)] uppercase">
+        <div className="min-w-0 border-l border-[var(--border)] pl-3 sm:pl-4">
+          <div className="mb-0.5 flex items-center gap-2">
+            <span className="font-mono text-[9px] font-bold tracking-[0.16em] text-[var(--text-muted)] uppercase">
               {routeMeta.category}
             </span>
-            <span className="text-[10px] text-[var(--text-muted)]">/</span>
-            <span className="truncate text-xs font-bold text-[var(--text-primary)]">
-              {routeMeta.title}
-            </span>
           </div>
+          <h1 className="truncate text-sm font-semibold leading-tight tracking-tight text-[var(--text-primary)] sm:text-base">
+            {routeMeta.title}
+          </h1>
         </div>
       </div>
 
       {/* Right Action Cluster */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
         {/* Silent Background Sync Indicator */}
         {isFetching > 0 && (
           <div
-            className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)]"
+            className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)]"
             title="Synchronizing updates in background"
           >
             <svg
@@ -138,7 +137,7 @@ export default function DashboardTopNavbar({
           type="button"
           onClick={handleCopyStation}
           title="Click to copy assigned station"
-          className="group relative hidden sm:flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--surface-2)] transition-colors"
+          className="group relative hidden sm:flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
         >
           <span className="relative flex h-2 w-2">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -157,7 +156,7 @@ export default function DashboardTopNavbar({
           type="button"
           aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
           onClick={() => setIsDark((prev) => !prev)}
-          className="grid h-8 w-8 place-items-center rounded-lg border border-[var(--border)] bg-[var(--surface-1)] text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] transition-colors"
+          className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--border)] bg-[var(--surface-1)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
         >
           {isDark ? (
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
@@ -186,7 +185,7 @@ export default function DashboardTopNavbar({
             aria-haspopup="true"
             aria-label="User profile menu"
             onClick={() => setProfileOpen((prev) => !prev)}
-            className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-1 sm:px-2.5 sm:py-1 hover:bg-[var(--surface-2)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+            className="flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-1 transition-colors hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] sm:px-2.5 sm:py-1"
           >
             <div className="grid h-7 w-7 place-items-center rounded-full bg-[var(--brand)] text-[11px] font-bold text-white">
               {initials}

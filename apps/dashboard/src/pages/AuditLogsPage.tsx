@@ -23,9 +23,12 @@ export default function AuditLogsPage() {
   const [toDate, setToDate] = useState('');
 
   const { data: logs = [], isLoading, isError, error, refetch } = useQuery<AuditLogEntry[]>({
-    queryKey: ['officer-audit-logs'],
+    queryKey: ['officer-audit-logs', fromDate, toDate],
     queryFn: async () => {
-      const data = await officerClient.getAuditLogs();
+      const data = await officerClient.getAuditLogs({
+        from: fromDate ? new Date(fromDate).toISOString() : undefined,
+        to: toDate ? new Date(`${toDate}T23:59:59.999Z`).toISOString() : undefined,
+      });
       return data.logs.map((log) => ({
         id: log.id,
         reference: log.resourceId,
@@ -47,7 +50,7 @@ export default function AuditLogsPage() {
     },
   });
 
-  const filteredLogs = logs.filter((l) => (filterCategory === 'all' || l.category === filterCategory) && (!fromDate || l.timestamp >= fromDate) && (!toDate || l.timestamp.slice(0, 10) <= toDate));
+  const filteredLogs = logs.filter((l) => (filterCategory === 'all' || l.category === filterCategory));
 
   return (
     <div className="space-y-6">

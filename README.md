@@ -33,6 +33,10 @@ npm run dev
 | **Backend API** | http://localhost:3001/ |
 | **Web Dashboard** | http://localhost:5173/ |
 
+The dashboard uses same-origin `/api` requests by default. Vite proxies these requests
+to the local API during development, and Caddy routes them to the API in production.
+Set `VITE_API_URL` only when the dashboard must use an API hosted on a different origin.
+
 ### 4. Verify the API
 ```powershell
 curl http://localhost:3001/health
