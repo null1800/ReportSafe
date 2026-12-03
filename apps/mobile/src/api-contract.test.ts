@@ -11,6 +11,7 @@ describe('Mobile API client contracts', () => {
         latitude: -15.3875,
         longitude: 28.3228,
         accuracyMeters: 12,
+        capturedAt: '2026-12-03T10:00:00.000Z',
       },
     })).toMatchObject({ areaCode: 'MATERO' });
   });

@@ -547,9 +547,12 @@ export async function officerRoutes(fastify: FastifyInstance) {
         latitude: reportLocationsExact.latitude,
         longitude: reportLocationsExact.longitude,
         accuracyMeters: reportLocationsExact.accuracyMeters,
+        capturedAt: reportLocationsExact.capturedAt,
         createdAt: reportLocationsExact.createdAt,
+        locationLabel: reports.locationLabel,
       })
       .from(reportLocationsExact)
+      .innerJoin(reports, eq(reports.id, reportLocationsExact.reportId))
       .where(eq(reportLocationsExact.reportId, id))
       .limit(1);
 

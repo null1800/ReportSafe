@@ -107,6 +107,40 @@ export const colors = {
   warningSubtle: palette.amber50,
 } as const;
 
+export const darkColors = {
+  bgDefault: '#131B26',
+  bgSubtle: '#0B0F17',
+  bgMuted: '#1B2533',
+  surfaceDefault: '#131B26',
+  surfaceRaised: '#1B2533',
+  borderDefault: '#263345',
+  borderFocus: '#60A5FA',
+  textPrimary: '#F8FAFC',
+  textSecondary: '#94A3B8',
+  textDisabled: '#64748B',
+  textInverse: '#FFFFFF',
+  textLink: '#60A5FA',
+  brandPrimary: '#3B82F6',
+  brandPrimaryHover: '#1D4ED8',
+  brandPrimarySubtle: 'rgba(37, 99, 235, 0.15)',
+  statusNew: '#60A5FA',
+  statusNewBg: 'rgba(37, 99, 235, 0.2)',
+  statusInProgress: '#FBBF24',
+  statusInProgressBg: 'rgba(245, 158, 11, 0.2)',
+  statusResolved: '#34D399',
+  statusResolvedBg: 'rgba(16, 185, 129, 0.2)',
+  statusRejected: '#F87171',
+  statusRejectedBg: 'rgba(239, 68, 68, 0.2)',
+  danger: '#F87171',
+  dangerSubtle: 'rgba(239, 68, 68, 0.2)',
+  success: '#34D399',
+  successSubtle: 'rgba(16, 185, 129, 0.2)',
+  warning: '#FBBF24',
+  warningSubtle: 'rgba(245, 158, 11, 0.2)',
+} as const;
+
+export type ColorTokens = Record<keyof typeof colors, string>;
+
 // ─── Spacing ─────────────────────────────────────────────────────────────────
 // 4-point grid. Use multiples of 4 for all spacing.
 

@@ -1,6 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, ViewStyle } from 'react-native';
-import { colors, spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
+import { spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
+import type { ColorTokens } from '@reportsafe/ui-tokens';
+import { useThemeColors } from '../lib/useThemeColors';
 
 export type BannerVariant = 'info' | 'warning' | 'danger' | 'success';
 
@@ -12,7 +14,7 @@ export interface BannerProps {
   style?: ViewStyle;
 }
 
-const bannerConfig: Record<BannerVariant, { bg: string; border: string; text: string; iconSymbol: string }> = {
+const getBannerConfig = (colors: ColorTokens): Record<BannerVariant, { bg: string; border: string; text: string; iconSymbol: string }> => ({
   info: {
     bg: colors.brandPrimarySubtle,
     border: colors.brandPrimary,
@@ -37,7 +39,7 @@ const bannerConfig: Record<BannerVariant, { bg: string; border: string; text: st
     text: colors.success,
     iconSymbol: '✓',
   },
-};
+});
 
 export const Banner: React.FC<BannerProps> = ({
   title,
@@ -46,7 +48,8 @@ export const Banner: React.FC<BannerProps> = ({
   icon,
   style,
 }) => {
-  const config = bannerConfig[variant];
+  const colors = useThemeColors();
+  const config = getBannerConfig(colors)[variant];
 
   return (
     <View
@@ -62,7 +65,7 @@ export const Banner: React.FC<BannerProps> = ({
       </View>
       <View style={styles.content}>
         {title && <Text style={[styles.title, { color: config.text }]}>{title}</Text>}
-        <Text style={styles.message}>{message}</Text>
+        <Text style={[styles.message, { color: colors.textPrimary }]}>{message}</Text>
       </View>
     </View>
   );
@@ -94,7 +97,6 @@ const styles = StyleSheet.create({
   },
   message: {
     fontSize: fontSize.sm,
-    color: colors.textPrimary,
     lineHeight: fontSize.sm * 1.5,
   },
 });

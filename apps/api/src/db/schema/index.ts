@@ -130,7 +130,8 @@ export const reports = pgTable('reports', {
   category: reportCategoryEnum('category').notNull(),
   description: text('description').notNull(),
   status: reportStatusEnum('status').default('new').notNull(),
-  areaCode: text('area_code').references(() => areas.code).notNull(),
+  areaCode: text('area_code').notNull(),
+  locationLabel: text('location_label'),
   stationId: uuid('station_id').references(() => stations.id),
   routingStatus: text('routing_status').default('PENDING_REVIEW').notNull(),
   routingReason: text('routing_reason'),
@@ -154,6 +155,7 @@ export const reportLocationsExact = pgTable('report_locations_exact', {
   latitude: doublePrecision('latitude').notNull(),
   longitude: doublePrecision('longitude').notNull(),
   accuracyMeters: doublePrecision('accuracy_meters'),
+  capturedAt: timestamp('captured_at', { withTimezone: true }),
   geog: geographyPoint('geog'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });

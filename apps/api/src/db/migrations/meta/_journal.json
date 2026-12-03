@@ -29,6 +29,27 @@
       "when": 1795810000000,
       "tag": "0003_audit_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795900000000,
+      "tag": "0004_rbac_routing",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795900000001,
+      "tag": "0005_report_location_label",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796300000000,
+      "tag": "0006_report_location_capture_time",
+      "breakpoints": true
     }
   ]
 }

@@ -5,7 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
 import { Card, Button, Banner } from '../../src/components';
-import { ScreenHeader, StepFooter } from '../../src/components/layout';
+import { StepFooter } from '../../src/components/layout';
 import { useReportContext } from '../../src/context/ReportContext';
 
 export default function ReportReceiptScreen() {
@@ -87,18 +87,20 @@ export default function ReportReceiptScreen() {
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <View style={styles.successRow}>
-            <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-            <Text style={styles.successText}>Report submitted anonymously</Text>
-          </View>
-          <ScreenHeader
-            title="Your report receipt"
-            description="Save your reference and recovery secret now. They will not be shown again and cannot be retrieved by staff if lost."
-          />
+      <View style={styles.hero}>
+        <View style={styles.successRow}>
+          <Ionicons name="checkmark-circle" size={20} color="#A8E6C1" />
+          <Text style={styles.successText}>Report submitted anonymously</Text>
         </View>
+        <View style={styles.heroCopy}>
+          <Text accessibilityRole="header" style={styles.heading}>Your report receipt</Text>
+          <Text style={styles.description}>
+            Save your reference and recovery secret now. They cannot be retrieved if lost.
+          </Text>
+        </View>
+      </View>
 
+      <ScrollView contentContainerStyle={styles.content}>
         <Banner
           variant="warning"
           title="Save your credentials now"
@@ -157,6 +159,26 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bgDefault,
+  },
+  hero: {
+    backgroundColor: '#0B1F3A',
+    paddingHorizontal: spacing[6],
+    paddingTop: spacing[5],
+    paddingBottom: spacing[6],
+    gap: spacing[3],
+  },
+  heroCopy: {
+    gap: spacing[1],
+  },
+  heading: {
+    color: colors.textInverse,
+    fontSize: fontSize['2xl'],
+    fontWeight: fontWeight.bold,
+  },
+  description: {
+    color: '#D6E3FF',
+    fontSize: fontSize.sm,
+    lineHeight: 21,
   },
   emptyContainer: {
     justifyContent: 'center',

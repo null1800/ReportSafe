@@ -1,14 +1,19 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { View, Text, StyleSheet, ScrollView, TextInput, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { colors, spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
+import { spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
+import type { ColorTokens } from '@reportsafe/ui-tokens';
 import { categoryLabels } from '@reportsafe/ui-tokens';
 import type { CitizenReportResponse } from '@reportsafe/api-client';
 import { StatusChip, Card, Button, Banner, LoadingState, ErrorState } from '../../src/components';
 import { citizenClient } from '../../src/lib/api';
+import { useThemeColors } from '../../src/lib/useThemeColors';
 
 export default function StatusDetailScreen() {
+  const colors = useThemeColors();
+  const styles = createStyles(colors);
   const { reference, secret } = useLocalSearchParams<{ reference: string; secret: string }>();
   const [replyText, setReplyText] = useState('');
   const queryClient = useQueryClient();
@@ -70,6 +75,28 @@ export default function StatusDetailScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.hero}>
+          <View style={styles.heroTopRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={() => router.back()}
+              style={({ pressed }) => [styles.backLink, pressed && styles.pressed]}
+            >
+              <Ionicons name="arrow-back" size={18} color={colors.textInverse} />
+              <Text style={styles.backText}>Back</Text>
+            </Pressable>
+            <View style={styles.zeroTraceBadge}>
+              <Ionicons name="shield-checkmark-outline" size={14} color={colors.brandPrimary} />
+              <Text style={styles.zeroTraceText}>ZERO-TRACE</Text>
+            </View>
+          </View>
+          <View style={styles.heroCopy}>
+            <Text accessibilityRole="header" style={styles.heading}>Report status</Text>
+            <Text style={styles.description}>Case reference {report.publicReference}</Text>
+          </View>
+        </View>
+
         {/* Header / Case Reference */}
         <Card variant="raised" style={styles.caseHeaderCard}>
           <View style={styles.caseHeaderRow}>
@@ -167,10 +194,69 @@ export default function StatusDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
   keyboardContainer: {
     flex: 1,
     backgroundColor: colors.bgDefault,
+  },
+  hero: {
+    marginHorizontal: -spacing[6],
+    marginTop: -spacing[6],
+    backgroundColor: colors.brandPrimaryHover,
+    paddingHorizontal: spacing[6],
+    paddingTop: spacing[4],
+    paddingBottom: spacing[5],
+    borderBottomLeftRadius: radii.xl,
+    borderBottomRightRadius: radii.xl,
+    gap: spacing[3],
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  backLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[1],
+    minHeight: 32,
+  },
+  backText: {
+    color: colors.textInverse,
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+  },
+  zeroTraceBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[1],
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    backgroundColor: colors.surfaceDefault,
+    paddingHorizontal: spacing[2],
+    paddingVertical: spacing[1],
+  },
+  zeroTraceText: {
+    color: colors.brandPrimary,
+    fontSize: 10,
+    fontWeight: fontWeight.bold,
+  },
+  heroCopy: {
+    gap: spacing[1],
+  },
+  heading: {
+    color: colors.textInverse,
+    fontSize: fontSize['2xl'],
+    fontWeight: fontWeight.bold,
+  },
+  description: {
+    color: colors.textInverse,
+    fontSize: fontSize.sm,
+  },
+  pressed: {
+    opacity: 0.75,
   },
   content: {
     padding: spacing[6],
@@ -299,4 +385,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceDefault,
     textAlignVertical: 'top',
   },
-});
+  });
+}

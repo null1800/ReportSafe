@@ -20,13 +20,19 @@ export const SubmitReportBodySchema = z.object({
   category: ReportCategorySchema,
   description: z.string().trim().min(10).max(5000),
   areaCode: z.string().trim().min(2).max(64),
+  locationLabel: z.string().trim().max(240).optional(),
   exactLocation: z.object({
     latitude: z.number().min(-90).max(90),
     longitude: z.number().min(-180).max(180),
     accuracyMeters: z.number().min(0).max(10000).optional(),
+    capturedAt: z.string().datetime().optional(),
   }).optional(),
 });
 export type SubmitReportBody = z.infer<typeof SubmitReportBodySchema>;
+export const AreaSchema = z.object({ code: z.string(), name: z.string(), centroidLat: z.number().nullable(), centroidLng: z.number().nullable() });
+export type Area = z.infer<typeof AreaSchema>;
+export const EvidenceReceiptSchema = z.object({ id: z.string().uuid(), mimeType: z.string(), sizeBytes: z.number(), sha256: z.string(), processingStatus: z.string(), createdAt: z.string().datetime() });
+export type EvidenceReceipt = z.infer<typeof EvidenceReceiptSchema>;
 
 const IsoDate = z.string().datetime();
 export const ReportReceiptSchema = z.object({
@@ -68,6 +74,17 @@ export const OfficerReportDetailSchema = z.object({
   })),
 });
 export type OfficerReportDetail = z.infer<typeof OfficerReportDetailSchema>;
+export const OfficerExactLocationSchema = z.object({
+  exactLocation: z.object({
+    reportId: z.string().uuid(),
+    latitude: z.number(),
+    longitude: z.number(),
+    accuracyMeters: z.number().nullable(),
+    capturedAt: IsoDate.nullable(),
+    createdAt: IsoDate,
+    locationLabel: z.string().nullable(),
+  }),
+});
 
 export const AlertSchema = z.object({
   id: z.string().uuid(), title: z.string(), message: z.string(), targetArea: z.string(),
@@ -189,6 +206,29 @@ export function createCitizenClient(config: ApiClientConfig) {
     submitReport(body: SubmitReportBody) {
       return request(config, 'POST', '/reports', { body, schema: ReportReceiptSchema });
     },
+    getAreas() {
+      return request(config, 'GET', '/areas', { schema: z.object({ areas: z.array(AreaSchema) }) }).then((result) => result.areas);
+    },
+    uploadEvidence(publicReference: string, recoverySecret: string, file: { uri: string; name: string; type: string }) {
+      return withSession(publicReference, recoverySecret, async (token) => {
+        const form = new FormData();
+        form.append('file', { uri: file.uri, name: file.name, type: file.type } as unknown as Blob);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), config.timeoutMs ?? 30_000);
+        let response: Response;
+        try {
+          response = await fetch(`${config.baseUrl.replace(/\/$/, '')}/api/v1/reports/me/evidence`, {
+            method: 'POST', headers: { Accept: 'application/json', 'x-report-session': token }, body: form, signal: controller.signal,
+          });
+        } finally { clearTimeout(timeoutId); }
+        if (!response.ok) {
+          let message = `HTTP ${response.status}`;
+          try { message = (await response.json())?.message ?? message; } catch { /* ignore */ }
+          throw new ApiError(response.status, 'EVIDENCE_UPLOAD_FAILED', message);
+        }
+        return z.object({ evidence: EvidenceReceiptSchema }).parse(await response.json()).evidence;
+      });
+    },
     getReportStatus(publicReference: string, recoverySecret: string) {
       return withSession(publicReference, recoverySecret, (token) => request(config, 'GET', '/reports/me', {
         schema: CitizenReportResponseSchema, citizenSession: token,
@@ -223,6 +263,12 @@ export function createOfficerClient(config: ApiClientConfig) {
     },
     getReport(id: string) {
       return request(config, 'GET', `/officers/reports/${encodeURIComponent(id)}`, { schema: OfficerReportDetailSchema, auth: true });
+    },
+    getExactLocation(id: string) {
+      return request(config, 'GET', `/officers/reports/${encodeURIComponent(id)}/exact-location`, {
+        schema: OfficerExactLocationSchema,
+        auth: true,
+      }).then((result) => result.exactLocation);
     },
     updateReportStatus(id: string, status: z.infer<typeof ReportStatusSchema>, reason: string) {
       return request(config, 'PATCH', `/officers/reports/${encodeURIComponent(id)}/status`, {

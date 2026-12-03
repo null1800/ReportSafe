@@ -1,15 +1,24 @@
-import React from 'react';
+interface ReportSafeLogoProps {
+  alt?: string;
+  className?: string;
+}
 
-/** Official ReportSafe logo supplied by the user. */
-export default function ReportSafeLogo() {
+export default function ReportSafeLogo({
+  alt = 'ReportSafe',
+  className = 'mx-auto block h-auto w-full max-w-[250px]',
+}: ReportSafeLogoProps) {
   return (
-    <picture className="block w-full">
-      <source srcSet="/reportsafe-logo.svg" media="(prefers-color-scheme: dark)" />
+    <span className="block w-full">
       <img
         src="/reportsafe-logo-light.svg"
-        alt="ReportSafe Law Enforcement Portal"
-        className="mx-auto block h-auto w-full max-w-[250px] rounded-lg"
+        alt={alt}
+        className={`${className} dark:hidden`}
       />
-    </picture>
+      <img
+        src="/reportsafe-logo.svg"
+        alt={alt}
+        className={`${className} hidden dark:block`}
+      />
+    </span>
   );
 }

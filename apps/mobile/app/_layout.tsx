@@ -1,10 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
+import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { colors } from '@reportsafe/ui-tokens';
+import { useColorScheme } from 'react-native';
+import { useThemeColors } from '../src/lib/useThemeColors';
 import { queryClient } from '../src/lib/queryClient';
 import { ReportProvider } from '../src/context/ReportContext';
 
@@ -12,8 +14,10 @@ import { ReportProvider } from '../src/context/ReportContext';
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  const colorScheme = useColorScheme();
+  const colors = useThemeColors();
   const [loaded] = useFonts({
-    // Add custom fonts here if needed. For now the system font is used.
+    Ionicons: Ionicons.font['ionicons'],
   });
 
   useEffect(() => {
@@ -29,7 +33,7 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <ReportProvider>
-        <StatusBar style="light" />
+        <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
         <Stack
           screenOptions={{
             headerStyle: { backgroundColor: colors.brandPrimary },

@@ -41,11 +41,13 @@ const createReportSchema = z.object({
   ]),
   description: z.string().trim().min(10, 'Description must be at least 10 characters').max(5000),
   areaCode: z.string().trim().min(2).max(64),
+  locationLabel: z.string().trim().max(240).optional(),
   exactLocation: z
     .object({
       latitude: z.number().min(-90).max(90),
       longitude: z.number().min(-180).max(180),
       accuracyMeters: z.number().min(0).max(10000).optional(),
+      capturedAt: z.string().datetime().optional(),
     })
     .optional(),
 });
@@ -93,7 +95,8 @@ export async function reportRoutes(fastify: FastifyInstance) {
       .where(eq(areas.code, normalizedAreaCode))
       .limit(1);
 
-    if (!area) {
+    const isCustomArea = normalizedAreaCode.startsWith('CUSTOM_') && Boolean(input.locationLabel?.trim());
+    if (!area && !isCustomArea) {
       throw new AppError(`Unknown area code: ${input.areaCode}`, 400, 'INVALID_AREA_CODE');
     }
 
@@ -103,7 +106,7 @@ export async function reportRoutes(fastify: FastifyInstance) {
 
     const routing = await routeReport({
       reportId: '00000000-0000-0000-0000-000000000000',
-      areaCode: area.code,
+      areaCode: area?.code ?? normalizedAreaCode,
       exactLocation: input.exactLocation,
     });
 
@@ -114,7 +117,8 @@ export async function reportRoutes(fastify: FastifyInstance) {
           publicReference,
           category: input.category,
           description: input.description,
-          areaCode: area.code,
+          areaCode: area?.code ?? normalizedAreaCode,
+          locationLabel: input.locationLabel ?? null,
           stationId: routing.stationId,
           routingStatus: routing.state,
           routingReason: routing.reason,
@@ -140,12 +144,13 @@ export async function reportRoutes(fastify: FastifyInstance) {
       });
 
       if (input.exactLocation) {
-        const { latitude, longitude, accuracyMeters } = input.exactLocation;
+        const { latitude, longitude, accuracyMeters, capturedAt } = input.exactLocation;
         await tx.insert(reportLocationsExact).values({
           reportId: report.id,
           latitude,
           longitude,
           accuracyMeters: accuracyMeters ?? null,
+          capturedAt: capturedAt ? new Date(capturedAt) : null,
           geog: sql`ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography`,
         });
       }
@@ -171,6 +176,7 @@ export async function reportRoutes(fastify: FastifyInstance) {
       outcome: 'SUCCESS',
       metadata: {
         areaCode: created.areaCode,
+        locationLabel: input.locationLabel,
         category: input.category,
         hasExactLocation: Boolean(input.exactLocation),
       },

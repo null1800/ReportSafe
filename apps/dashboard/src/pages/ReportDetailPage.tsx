@@ -11,6 +11,18 @@ export default function ReportDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const currentOfficer = getCurrentOfficer();
+  const isSupervisor =
+    currentOfficer.role === 'supervisor' ||
+    currentOfficer.role === 'STATION_SUPERVISOR' ||
+    currentOfficer.role === 'DISTRICT_COMMANDER' ||
+    currentOfficer.role === 'PROVINCIAL_COMMANDER' ||
+    currentOfficer.role === 'SYSTEM_ADMIN' ||
+    currentOfficer.role === 'admin';
+  const exactLocationQuery = useQuery({
+    queryKey: ['officer-report-exact-location', id],
+    queryFn: () => officerClient.getExactLocation(id!),
+    enabled: !!id && isSupervisor,
+  });
 
   const [replyBody, setReplyBody] = useState('');
   const [newStatus, setNewStatus] = useState<ReportStatus>('in_progress');
@@ -169,12 +181,6 @@ export default function ReportDetailPage() {
     );
   }
 
-  const isSupervisor =
-    currentOfficer.role === 'supervisor' ||
-    currentOfficer.role === 'STATION_SUPERVISOR' ||
-    currentOfficer.role === 'DISTRICT_COMMANDER' ||
-    currentOfficer.role === 'PROVINCIAL_COMMANDER';
-
   return (
     <div className="mx-auto max-w-[1440px] space-y-5">
       <nav aria-label="Breadcrumb" className="text-xs font-semibold text-[#44474E]"><button onClick={() => navigate('/inbox')} className="hover:text-[#002046] hover:underline">Case Inbox</button><span className="mx-2 text-slate-400">/</span><span className="text-[#1A1B1E]">{report.publicReference}</span></nav>
@@ -244,12 +250,50 @@ export default function ReportDetailPage() {
           </div>
 
           {isSupervisor ? (
-            <div className="p-3 bg-white rounded-lg border border-green-200 font-mono text-sm text-green-900">
-              Exact coordinates are only available through the restricted exact-location endpoint.
-              <p className="text-xs font-sans text-slate-500 mt-1">
-                Full GPS coordinates released under Supervisor Warrant authorization.
+            exactLocationQuery.isLoading ? (
+              <p className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-3 text-xs text-[var(--text-secondary)]">
+                Loading authorized location details…
               </p>
-            </div>
+            ) : exactLocationQuery.data ? (
+              <div className="space-y-2 rounded-lg border border-[var(--success-border)] bg-[var(--surface-1)] p-3 text-[var(--text-primary)]">
+                <p className="font-mono text-sm">
+                  {exactLocationQuery.data.latitude.toFixed(7)}, {exactLocationQuery.data.longitude.toFixed(7)}
+                </p>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {exactLocationQuery.data.accuracyMeters === null
+                    ? 'Accuracy not provided'
+                    : `GPS accuracy ±${Math.round(exactLocationQuery.data.accuracyMeters)} m`}
+                  {' · '}
+                  {exactLocationQuery.data.capturedAt
+                    ? `Captured ${new Date(exactLocationQuery.data.capturedAt).toLocaleString('en-GB')}`
+                    : 'Capture time unavailable'}
+                </p>
+                {exactLocationQuery.data.locationLabel ? (
+                  <p className="text-xs text-[var(--text-secondary)]">{exactLocationQuery.data.locationLabel}</p>
+                ) : null}
+                <a
+                  href={`https://www.openstreetmap.org/?mlat=${exactLocationQuery.data.latitude}&mlon=${exactLocationQuery.data.longitude}#map=17/${exactLocationQuery.data.latitude}/${exactLocationQuery.data.longitude}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold text-[var(--brand)] hover:bg-[var(--surface-2)]"
+                >
+                  Open GPS pin in OpenStreetMap
+                </a>
+                <p className="text-[10px] text-[var(--text-muted)]">
+                  Opening the map shares these coordinates with OpenStreetMap.
+                </p>
+              </div>
+            ) : exactLocationQuery.isError ? (
+              <p role="status" className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-3 text-xs text-[var(--text-secondary)]">
+                {exactLocationQuery.error instanceof Error
+                  ? exactLocationQuery.error.message
+                  : 'No exact location is available for this report.'}
+              </p>
+            ) : (
+              <p className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-3 text-xs text-[var(--text-secondary)]">
+                No exact location was included with this report.
+              </p>
+            )
           ) : (
             <div className="p-3 bg-white rounded-lg border border-amber-200 text-slate-600">
               <span className="font-semibold text-amber-900">

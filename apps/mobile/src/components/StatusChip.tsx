@@ -1,8 +1,9 @@
 import React from 'react';
 import { View, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
-import { colors, spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
+import { spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
 import type { ReportStatus } from '@reportsafe/ui-tokens';
-import { statusLabels } from '@reportsafe/ui-tokens';
+import { statusLabels, type ColorTokens } from '@reportsafe/ui-tokens';
+import { useThemeColors } from '../lib/useThemeColors';
 
 export interface StatusChipProps {
   status: ReportStatus;
@@ -10,10 +11,10 @@ export interface StatusChipProps {
   textStyle?: TextStyle;
 }
 
-const statusConfig: Record<
+const getStatusConfig = (colors: ColorTokens): Record<
   ReportStatus,
   { bg: string; text: string; icon: string }
-> = {
+> => ({
   new: {
     bg: colors.statusNewBg,
     text: colors.statusNew,
@@ -34,14 +35,15 @@ const statusConfig: Record<
     text: colors.statusRejected,
     icon: '✕',
   },
-};
+});
 
 export const StatusChip: React.FC<StatusChipProps> = ({
   status,
   style,
   textStyle,
 }) => {
-  const config = statusConfig[status] ?? statusConfig.new;
+  const colors = useThemeColors();
+  const config = getStatusConfig(colors)[status] ?? getStatusConfig(colors).new;
   const label = statusLabels[status] ?? status;
 
   return (

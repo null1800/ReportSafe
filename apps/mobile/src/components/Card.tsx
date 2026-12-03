@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, StyleProp, ViewStyle, ViewProps, Pressable, PressableProps } from 'react-native';
-import { colors, spacing, radii } from '@reportsafe/ui-tokens';
+import { spacing, radii } from '@reportsafe/ui-tokens';
+import { useThemeColors } from '../lib/useThemeColors';
 
 export interface CardProps {
   children: ViewProps['children'];
@@ -17,9 +18,13 @@ export const Card: React.FC<CardProps> = ({
   onPress,
   accessibilityLabel,
 }) => {
+  const colors = useThemeColors();
   const cardStyle = [
     styles.base,
     styles[variant],
+    variant === 'default' && { backgroundColor: colors.surfaceDefault, borderColor: colors.borderDefault },
+    variant === 'raised' && { backgroundColor: colors.surfaceRaised, shadowColor: colors.textPrimary },
+    variant === 'outlined' && { borderColor: colors.borderDefault },
     style,
   ];
 
@@ -48,12 +53,9 @@ const styles = StyleSheet.create({
     padding: spacing[4],
   },
   default: {
-    backgroundColor: colors.surfaceDefault,
     borderWidth: 1,
-    borderColor: colors.borderDefault,
   },
   raised: {
-    backgroundColor: colors.surfaceRaised,
     // Android elevation & iOS shadow
     elevation: 2,
     shadowColor: '#000',
@@ -64,7 +66,6 @@ const styles = StyleSheet.create({
   outlined: {
     backgroundColor: 'transparent',
     borderWidth: 1.5,
-    borderColor: colors.borderDefault,
   },
   pressed: {
     opacity: 0.85,

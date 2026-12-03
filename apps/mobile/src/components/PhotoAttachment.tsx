@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Image, Pressable, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Image, Pressable, ActivityIndicator, Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { colors, spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
-import { Card, Button, Banner } from './index';
+import { Card, Banner } from './index';
 
 export interface ProcessedPhoto {
   uri: string;
@@ -12,16 +12,60 @@ export interface ProcessedPhoto {
 }
 
 export interface PhotoAttachmentProps {
-  photo?: ProcessedPhoto | null;
-  onPhotoSelected: (photo: ProcessedPhoto | null) => void;
+  photos?: ProcessedPhoto[];
+  onPhotosSelected: (photos: ProcessedPhoto[]) => void;
+  readOnly?: boolean;
 }
 
 export const PhotoAttachment: React.FC<PhotoAttachmentProps> = ({
-  photo,
-  onPhotoSelected,
+  photos = [],
+  onPhotosSelected,
+  readOnly = false,
 }) => {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleTakePhoto = async () => {
+    setError(null);
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        setError('Camera permission was declined. You can still choose a photo from your library.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({ quality: 0.85, exif: false });
+      if (!result.canceled && result.assets[0]) await processAsset(result.assets[0]);
+    } catch {
+      setError('Could not open the camera. Please choose a photo from your library.');
+    }
+  };
+
+  const processAsset = async (asset: ImagePicker.ImagePickerAsset) => {
+    if (asset.fileSize && asset.fileSize > 10 * 1024 * 1024) {
+      setError('Choose an image smaller than 10 MB.');
+      return;
+    }
+    setProcessing(true);
+    try {
+      let manipulated = await ImageManipulator.manipulateAsync(asset.uri, [{ resize: { width: 1600 } }], {
+        compress: 0.88, format: ImageManipulator.SaveFormat.JPEG,
+      });
+      if (asset.fileSize && asset.fileSize > 7 * 1024 * 1024) {
+        manipulated = await ImageManipulator.manipulateAsync(manipulated.uri, [{ resize: { width: 1200 } }], {
+          compress: 0.72, format: ImageManipulator.SaveFormat.JPEG,
+        });
+      }
+      const response = await fetch(manipulated.uri);
+      const blob = await response.blob();
+      if (blob.size > 9 * 1024 * 1024) {
+        setError('This image is still too large after compression. Choose a smaller image.');
+        return;
+      }
+      onPhotosSelected([...photos, { uri: manipulated.uri, width: manipulated.width, height: manipulated.height }]);
+    } catch {
+      setError('Could not process photo. Please try another image.');
+    } finally { setProcessing(false); }
+  };
 
   const handlePickImage = async () => {
     setError(null);
@@ -29,7 +73,7 @@ export const PhotoAttachment: React.FC<PhotoAttachmentProps> = ({
       // 1. Pick image
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
+        allowsEditing: false,
         quality: 0.8,
         exif: false, // Ensure camera/gallery drops EXIF
       });
@@ -38,50 +82,46 @@ export const PhotoAttachment: React.FC<PhotoAttachmentProps> = ({
         return;
       }
 
-      setProcessing(true);
       const originalAsset = result.assets[0];
-
-      // 2. Re-encode and compress (strips all residual GPS, device & EXIF metadata)
-      const manipulated = await ImageManipulator.manipulateAsync(
-        originalAsset.uri,
-        [{ resize: { width: 1200 } }], // Compress to standard resolution for low data
-        {
-          compress: 0.7,
-          format: ImageManipulator.SaveFormat.JPEG,
-        }
-      );
-
-      onPhotoSelected({
-        uri: manipulated.uri,
-        width: manipulated.width,
-        height: manipulated.height,
-      });
+      await processAsset(originalAsset);
     } catch (err: unknown) {
       setError('Could not process photo. Ensure permissions are granted.');
-    } finally {
-      setProcessing(false);
-    }
+    } finally { /* processing lifecycle is managed by processAsset */ }
   };
 
   const handleRemovePhoto = () => {
-    onPhotoSelected(null);
+    onPhotosSelected(photos.slice(0, -1));
   };
 
   return (
     <View style={styles.container}>
       <Text style={styles.label}>Evidence Photo (Optional)</Text>
 
-      {photo ? (
-        <Card variant="default" style={styles.previewCard}>
-          <Image source={{ uri: photo.uri }} style={styles.imagePreview} accessibilityLabel="Attached photo" />
+      {photos.length ? (
+        <View style={styles.photosList}>
+        {photos.map((photo, index) => <Card key={`${photo.uri}-${index}`} variant="default" style={styles.previewCard}>
+          <Image source={{ uri: photo.uri }} style={styles.imagePreview} accessibilityLabel={`Attached photo ${index + 1}`} />
           <View style={styles.actionRow}>
-            <Pressable onPress={handleRemovePhoto} hitSlop={8}>
-              <Text style={styles.removeText}>Remove photo</Text>
-            </Pressable>
+            <Text style={styles.removeText}>{`Photo ${index + 1}`}</Text>
+            {readOnly ? null : (
+              <Pressable onPress={() => onPhotosSelected(photos.filter((_, photoIndex) => photoIndex !== index))} hitSlop={8}>
+                <Text style={styles.removeText}>Remove photo</Text>
+              </Pressable>
+            )}
           </View>
-        </Card>
+        </Card>)}
+        {!readOnly && photos.length < 3 ? <Pressable onPress={() => Alert.alert('Attach a photo', 'Choose a photo source', [
+          { text: 'Take photo', onPress: () => { void handleTakePhoto(); } },
+          { text: 'Choose from library', onPress: () => { void handlePickImage(); } },
+          { text: 'Cancel', style: 'cancel' },
+        ])} style={styles.addMore}><Text style={styles.uploadPrompt}>+ Add another photo</Text></Pressable> : null}
+        </View>
       ) : (
-        <Card variant="outlined" style={styles.uploadCard} onPress={handlePickImage}>
+        <Card variant="outlined" style={styles.uploadCard} onPress={() => Alert.alert('Attach a photo', 'Choose a photo source', [
+          { text: 'Take photo', onPress: () => { void handleTakePhoto(); } },
+          { text: 'Choose from library', onPress: () => { void handlePickImage(); } },
+          { text: 'Cancel', style: 'cancel' },
+        ])}>
           {processing ? (
             <ActivityIndicator size="small" color={colors.brandPrimary} />
           ) : (
@@ -148,6 +188,8 @@ const styles = StyleSheet.create({
     padding: spacing[3],
     gap: spacing[2],
   },
+  photosList: { gap: spacing[2] },
+  addMore: { alignItems: 'center', padding: spacing[3] },
   imagePreview: {
     width: '100%',
     height: 180,

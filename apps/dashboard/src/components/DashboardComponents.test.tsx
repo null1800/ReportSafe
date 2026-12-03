@@ -5,9 +5,21 @@ import MetricCard from './MetricCard';
 import StatusChip from './StatusChip';
 import WeeklyActivityChart from './WeeklyActivityChart';
 import StationReadinessChecklist from './StationReadinessChecklist';
+import ReportSafeLogo from './ReportSafeLogo';
 import type { OfficerReport } from '@reportsafe/api-client';
 
 describe('Dashboard Component System', () => {
+  describe('ReportSafeLogo', () => {
+    it('uses transparent logo variants selected by the application theme', () => {
+      const html = renderToString(<ReportSafeLogo alt="ReportSafe" />);
+
+      expect(html).toContain('src="/reportsafe-logo-light.svg"');
+      expect(html).toContain('src="/reportsafe-logo.svg"');
+      expect(html).toContain('dark:hidden');
+      expect(html).toContain('hidden dark:block');
+    });
+  });
+
   describe('MetricCard', () => {
     it('renders label, value, and description correctly', () => {
       const html = renderToString(

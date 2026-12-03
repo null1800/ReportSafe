@@ -1,24 +1,24 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Platform } from 'react-native';
-import * as Location from 'expo-location';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Platform, Linking } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, fontSize, fontWeight, radii, lusakaAreas } from '@reportsafe/ui-tokens';
+import { colors, spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
 import type { LocationPrivacy } from '@reportsafe/api-client';
 import { Button, Banner } from '../../src/components';
 import { ChoiceCard, StepFooter } from '../../src/components/layout';
 import { useReportContext } from '../../src/context/ReportContext';
-
-const AREA_CODES: Record<string, string> = {
-  Matero: 'MATERO', Kalingalinga: 'KALINGALINGA', Woodlands: 'WOODLANDS', Chawama: 'CHAWAMA',
-  Chelstone: 'CHELSTONE', Kabwata: 'KABWATA', Emmasdale: 'EMMASDALE', Munali: 'MUNALI', 'Rhodes Park': 'RHODES_PARK',
-};
+import { citizenClient } from '../../src/lib/api';
+import { getDeviceLocation, requestLocationPermission } from '../../src/lib/location';
 
 /**
  * Latitudes and longitudes in Lusaka are negative/positive decimals. The
  * decimal-pad keyboard has no minus key on iOS, so use a keyboard that does.
  */
 const COORDINATE_KEYBOARD = Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'numeric';
+
+function normalizeAreaName(value: string) {
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
 
 type CoordinateFieldProps = {
   label: string;
@@ -49,23 +49,57 @@ function CoordinateField({ label, value, placeholder, onChangeText }: Coordinate
 
 export default function ReportLocationScreen() {
   const { draft, updateDraft } = useReportContext();
+  const [areas, setAreas] = useState<Array<{ code: string; name: string; centroidLat: number | null; centroidLng: number | null }>>([]);
+  const [areasLoaded, setAreasLoaded] = useState(false);
+  const [areaSearch, setAreaSearch] = useState('');
+  const [customArea, setCustomArea] = useState(draft.areaCode.startsWith('CUSTOM_') ? draft.areaCode.slice(7) : '');
+  const [landmark, setLandmark] = useState(draft.locationLabel ?? '');
+  const [gpsLabel, setGpsLabel] = useState(draft.detectedLocation?.label ?? '');
   const [privacy, setPrivacy] = useState<LocationPrivacy>(draft.exactLocation ? 'exact' : 'area');
-  const [areaDesc, setAreaDesc] = useState(Object.keys(AREA_CODES).find((name) => AREA_CODES[name] === draft.areaCode) ?? 'Matero');
+  const [areaDesc, setAreaDesc] = useState('');
   const [areaPickerOpen, setAreaPickerOpen] = useState(false);
   const [latitude, setLatitude] = useState(draft.exactLocation?.latitude?.toString() ?? '');
   const [longitude, setLongitude] = useState(draft.exactLocation?.longitude?.toString() ?? '');
   const [locationError, setLocationError] = useState<string | null>(null);
   const [requestingLocation, setRequestingLocation] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    void citizenClient.getAreas().then((rows) => {
+      if (!active) return;
+      setAreas(rows);
+      setAreaDesc(rows.find((area) => area.code === draft.areaCode)?.name ?? '');
+      setAreasLoaded(true);
+    }).catch(() => {
+      if (active) { setAreasLoaded(false); setLocationError('Could not load supported areas. Check your connection and retry.'); }
+    });
+    return () => { active = false; };
+  }, []);
+
   const handleSelectPrivacy = (mode: LocationPrivacy) => {
     setPrivacy(mode);
     setLocationError(null);
-    if (mode === 'area') updateDraft({ exactLocation: undefined });
+    if (mode === 'area') {
+      updateDraft({ exactLocation: undefined });
+    } else if (draft.detectedLocation) {
+      setLatitude(draft.detectedLocation.latitude.toString());
+      setLongitude(draft.detectedLocation.longitude.toString());
+      updateDraft({
+        exactLocation: {
+          latitude: draft.detectedLocation.latitude,
+          longitude: draft.detectedLocation.longitude,
+          accuracyMeters: draft.detectedLocation.accuracyMeters ?? undefined,
+          capturedAt: draft.detectedLocation.capturedAt,
+        },
+        locationSource: 'gps',
+      });
+    }
   };
 
   const handleSelectArea = (area: string) => {
     setAreaDesc(area);
-    updateDraft({ areaCode: AREA_CODES[area] ?? 'MATERO' });
+    const selected = areas.find((item) => item.name === area);
+    if (selected) updateDraft({ areaCode: selected.code, locationSource: 'manual' });
     setAreaPickerOpen(false);
   };
 
@@ -73,28 +107,116 @@ export default function ReportLocationScreen() {
     setRequestingLocation(true);
     setLocationError(null);
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (!permission.granted) {
-        setLocationError('Location permission was declined. You can enter the incident coordinates manually or select a general area.');
+      if (draft.locationPermission !== 'granted') {
+        const permission = await requestLocationPermission();
+        if (permission.status === 'services-disabled') {
+          updateDraft({ locationPermission: 'services-disabled' });
+          setLocationError('Location services are off. Enable location services in device settings, then retry GPS detection. You can still select an area manually.');
+          return;
+        }
+        if (permission.status === 'denied') {
+          updateDraft({ locationPermission: 'denied' });
+          setLocationError(permission.canAskAgain
+            ? 'Location permission was denied. Allow access to retry, or select an area manually.'
+            : 'Location permission is blocked. Enable it in app settings, or select an area manually.');
+          return;
+        }
+        updateDraft({ locationPermission: 'granted' });
+      }
+      const location = await getDeviceLocation();
+      if (location.status === 'services-disabled') {
+        updateDraft({ locationPermission: 'services-disabled' });
+        setLocationError('Location services are off. Enable location services in device settings, then retry GPS detection. You can still select an area manually.');
         return;
       }
-      const position = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      setLatitude(position.coords.latitude.toFixed(7));
-      setLongitude(position.coords.longitude.toFixed(7));
+      if (location.status === 'permission-denied') {
+        updateDraft({ locationPermission: 'denied' });
+        setLocationError(location.canAskAgain
+          ? 'Location permission was denied. Allow access to retry, or select an area manually.'
+          : 'Location permission is blocked. Enable it in app settings, or select an area manually.');
+        return;
+      }
+      if (location.status === 'timeout') {
+        setLocationError('GPS did not return a fix within 20 seconds. Move to an area with a clearer sky view and retry, or continue with an area selection.');
+        return;
+      }
+      if (location.status === 'unavailable') {
+        setLocationError(`${location.message} Retry GPS detection or select an area manually.`);
+        return;
+      }
+
+      const detectedLocation = location;
+      setLatitude(location.latitude.toFixed(7));
+      setLongitude(location.longitude.toFixed(7));
+      setGpsLabel(location.label ?? `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`);
+
+      const matchedArea = areas.find((area) => [location.district, location.label]
+        .some((value) => value && normalizeAreaName(value) === normalizeAreaName(area.name)));
+      const areaUpdates = !draft.areaCode && matchedArea
+        ? { areaCode: matchedArea.code, locationSource: 'gps' as const }
+        : {};
       updateDraft({
-        exactLocation: {
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracyMeters: position.coords.accuracy ?? undefined,
-        },
+        detectedLocation,
+        ...areaUpdates,
+        ...(privacy === 'exact' ? {
+          exactLocation: {
+            latitude: location.latitude,
+            longitude: location.longitude,
+            accuracyMeters: location.accuracyMeters ?? undefined,
+            capturedAt: location.capturedAt,
+          },
+          locationSource: 'gps' as const,
+        } : {}),
+        locationLabel: location.label ?? undefined,
       });
-    } catch {
-      setLocationError('The device could not determine a location. Enter the incident coordinates manually or choose a general area.');
+
+      if (matchedArea && !draft.areaCode) setAreaDesc(matchedArea.name);
+      if (location.accuracyMeters !== null && location.accuracyMeters > 100) {
+        setLocationError(`GPS fix received, but its estimated uncertainty is ±${Math.round(location.accuracyMeters)} m. Retry for better accuracy or continue with an area-only report.`);
+      } else if (location.geocodingUnavailable) {
+        setLocationError('GPS coordinates were detected, but the device could not resolve administrative place names. Select the area manually if it is not already known.');
+      } else {
+        setLocationError(null);
+      }
+    } catch (error) {
+      setLocationError(error instanceof Error
+        ? `Could not detect the device location: ${error.message}`
+        : 'Could not detect the device location. Retry GPS detection or select an area manually.');
     } finally {
       setRequestingLocation(false);
     }
+  };
+
+  useEffect(() => {
+    if (draft.locationPermission === 'granted' && !draft.detectedLocation) {
+      void handleUseCurrentLocation();
+    }
+  }, [draft.locationPermission, draft.detectedLocation]);
+
+  useEffect(() => {
+    if (!areasLoaded || !draft.detectedLocation || draft.areaCode) return;
+    const matchedArea = areas.find((area) => [draft.detectedLocation?.district, draft.detectedLocation?.label]
+      .some((value) => value && normalizeAreaName(value) === normalizeAreaName(area.name)));
+    if (matchedArea) {
+      setAreaDesc(matchedArea.name);
+      updateDraft({ areaCode: matchedArea.code, locationSource: 'gps' });
+    }
+  }, [areasLoaded, areas, draft.detectedLocation, draft.areaCode, updateDraft]);
+
+  const handleOpenMap = async (latitudeValue: number, longitudeValue: number) => {
+    const url = `https://www.openstreetmap.org/?mlat=${latitudeValue}&mlon=${longitudeValue}#map=17/${latitudeValue}/${longitudeValue}`;
+    try {
+      await Linking.openURL(url);
+    } catch (error) {
+      setLocationError(error instanceof Error
+        ? `Could not open the map: ${error.message}`
+        : 'Could not open a map for this location.');
+    }
+  };
+
+  const handleOpenDetectedMap = () => {
+    const location = draft.detectedLocation;
+    if (location) void handleOpenMap(location.latitude, location.longitude);
   };
 
   const handleNext = () => {
@@ -106,16 +228,37 @@ export default function ReportLocationScreen() {
         return;
       }
       setLocationError(null);
+      if (!areasLoaded || (!draft.areaCode.startsWith('CUSTOM_') && !areas.some((area) => area.code === draft.areaCode))) {
+        setLocationError('Select a listed area or enter an unlisted area before continuing.');
+        return;
+      }
       updateDraft({
-        areaCode: AREA_CODES[areaDesc] ?? 'MATERO',
-        exactLocation: { latitude: lat, longitude: lng },
+        areaCode: draft.areaCode,
+        exactLocation: {
+          latitude: lat,
+          longitude: lng,
+          ...(draft.locationSource === 'gps' && draft.detectedLocation &&
+              draft.detectedLocation.latitude === lat && draft.detectedLocation.longitude === lng
+            ? {
+                accuracyMeters: draft.detectedLocation.accuracyMeters ?? undefined,
+                capturedAt: draft.detectedLocation.capturedAt,
+              }
+            : {}),
+        },
+        locationSource: draft.locationSource ?? 'manual',
+        locationLabel: landmark.trim() || customArea.trim() || gpsLabel || undefined,
       });
       router.push('/report/review');
       return;
     }
+    if (!areasLoaded || (!draft.areaCode.startsWith('CUSTOM_') && !areas.some((area) => area.code === draft.areaCode))) {
+      setLocationError('Select a listed area or enter an unlisted area before continuing.');
+      return;
+    }
     updateDraft({
-      areaCode: AREA_CODES[areaDesc] ?? 'MATERO',
+      areaCode: draft.areaCode,
       exactLocation: undefined,
+      locationLabel: landmark.trim() || customArea.trim() || undefined,
     });
     router.push('/report/review');
   };
@@ -139,7 +282,7 @@ export default function ReportLocationScreen() {
         <View style={styles.heroCopy}>
           <Text accessibilityRole="header" style={styles.heading}>Location privacy</Text>
           <Text style={styles.subheading}>
-            Choose a Lusaka area. Exact incident coordinates are optional and shared only if you choose them.
+            Review your detected reporting location or choose a Lusaka area. Exact coordinates are shared only if you choose them.
           </Text>
         </View>
 
@@ -157,21 +300,120 @@ export default function ReportLocationScreen() {
         <View style={styles.privacyCallout}>
           <Ionicons name="shield-checkmark-outline" size={19} color={colors.brandPrimary} />
           <Text style={styles.privacyCalloutText}>
-            Area-only reports share the selected area without GPS coordinates. Exact coordinates are included only when you select that option.
+            GPS is used only after permission. Area-only reports share the selected area without coordinates; exact coordinates are included only when you select that option.
           </Text>
         </View>
 
+        {draft.locationPermission === 'declined' ? (
+          <Banner
+            variant="info"
+            title="GPS not enabled"
+            message="No device coordinates were collected. Select a supported area manually to continue; an area-only report will not include GPS coordinates."
+          />
+        ) : null}
+        {draft.locationPermission === 'services-disabled' ? (
+          <Banner
+            variant="warning"
+            title="Location services are off"
+            message="Enable location services in device settings and retry GPS detection, or continue with a manually selected area."
+          />
+        ) : null}
+        {draft.locationPermission === 'denied' ? (
+          <Banner
+            variant="warning"
+            title="Location permission not granted"
+            message="ReportSafe could not access device location. Retry GPS detection or select a supported area manually."
+          />
+        ) : null}
+        {locationError ? (
+          <Banner
+            variant={draft.detectedLocation ? 'warning' : 'danger'}
+            title="Location detection"
+            message={locationError}
+          />
+        ) : null}
+        {!draft.detectedLocation ? (
+          <Button
+            title={requestingLocation ? 'Detecting GPS location…' : 'Retry GPS detection'}
+            variant="secondary"
+            onPress={handleUseCurrentLocation}
+            loading={requestingLocation}
+            disabled={requestingLocation}
+          />
+        ) : null}
+
+        {draft.detectedLocation ? (
+          <View style={styles.gpsCard}>
+            <View style={styles.gpsHeader}>
+              <View style={styles.gpsIcon}>
+                <Ionicons name="location" size={20} color={colors.brandPrimary} />
+              </View>
+              <View style={styles.gpsHeadingCopy}>
+                <Text style={styles.gpsTitle}>GPS pin detected</Text>
+                <Text style={styles.gpsLabel}>{gpsLabel}</Text>
+              </View>
+            </View>
+            <Text style={styles.gpsCoordinates}>
+              {draft.detectedLocation.latitude.toFixed(7)}, {draft.detectedLocation.longitude.toFixed(7)}
+            </Text>
+            <Text style={styles.gpsMeta}>
+              {draft.detectedLocation.accuracyMeters === null
+                ? 'GPS accuracy not provided'
+                : `Estimated accuracy ±${Math.round(draft.detectedLocation.accuracyMeters)} m`}
+              {' · '}
+              {new Date(draft.detectedLocation.capturedAt).toLocaleString()}
+            </Text>
+            <View style={styles.adminDetails}>
+              {[
+                ['Province', draft.detectedLocation.province],
+                ['District', draft.detectedLocation.district],
+                ['Constituency', draft.detectedLocation.constituency],
+                ['Ward', draft.detectedLocation.ward],
+              ].map(([label, value]) => (
+                <Text key={label} style={styles.adminDetail}>
+                  {label}: {value || 'Not provided by device geocoder'}
+                </Text>
+              ))}
+            </View>
+            {draft.detectedLocation.geocodingUnavailable ? (
+              <Text style={styles.geocodeNotice}>
+                Place-name lookup is unavailable. The GPS coordinates are still available; verify the area selection below.
+              </Text>
+            ) : null}
+            <View style={styles.gpsActions}>
+              <Button
+                title="Retry GPS detection"
+                variant="secondary"
+                onPress={handleUseCurrentLocation}
+                loading={requestingLocation}
+                disabled={requestingLocation}
+              />
+              <Pressable
+                accessibilityRole="link"
+                onPress={handleOpenDetectedMap}
+                style={({ pressed }) => [styles.mapPreview, pressed && styles.pressed]}
+              >
+                <Ionicons name="map-outline" size={20} color={colors.brandPrimary} />
+                <Text style={styles.mapPreviewText}>Open map with this pin</Text>
+              </Pressable>
+              <Text style={styles.mapDisclosure}>
+                Opening the map shares these coordinates with OpenStreetMap. This is separate from sharing an exact location with your report.
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
         <View style={styles.areaCard}>
-          <Text style={styles.sectionLabel}>Lusaka Area / District</Text>
+          <Text style={styles.sectionLabel}>Area / District</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: areaPickerOpen }}
-            accessibilityLabel={`Selected area: ${areaDesc}`}
-            accessibilityHint="Opens the Lusaka area list"
+            accessibilityLabel={`Selected area: ${areaDesc || customArea || 'none'}`}
+            accessibilityHint="Opens the supported area list"
             onPress={() => setAreaPickerOpen((open) => !open)}
             style={({ pressed }) => [styles.areaPicker, pressed && styles.pressed]}
           >
-            <Text style={styles.areaPickerValue}>{areaDesc}</Text>
+            <Text style={styles.areaPickerValue}>{areaDesc || customArea || 'Choose a supported area'}</Text>
             <Ionicons
               name={areaPickerOpen ? 'chevron-up' : 'chevron-down'}
               size={18}
@@ -180,12 +422,12 @@ export default function ReportLocationScreen() {
           </Pressable>
           {areaPickerOpen ? (
             <View style={styles.areaOptions}>
-              {lusakaAreas.map((area) => {
-                const isSelected = areaDesc === area;
+              {areas.filter((area) => area.name.toLowerCase().includes(areaSearch.toLowerCase())).map((area) => {
+                const isSelected = draft.areaCode === area.code;
                 return (
                   <Pressable
-                    key={area}
-                    onPress={() => handleSelectArea(area)}
+                    key={area.code}
+                    onPress={() => handleSelectArea(area.name)}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: isSelected }}
                     style={({ pressed }) => [
@@ -195,7 +437,7 @@ export default function ReportLocationScreen() {
                     ]}
                   >
                     <Text style={[styles.areaOptionText, isSelected && styles.areaOptionTextSelected]}>
-                      {area}
+                      {area.name}
                     </Text>
                     {isSelected ? (
                       <Ionicons name="checkmark" size={18} color={colors.brandPrimary} />
@@ -205,6 +447,10 @@ export default function ReportLocationScreen() {
               })}
             </View>
           ) : null}
+          <TextInput value={areaSearch} onChangeText={setAreaSearch} placeholder="Search supported areas" placeholderTextColor={colors.textDisabled} style={styles.coordinateInput} accessibilityLabel="Search supported areas" />
+          <TextInput value={customArea} onChangeText={(value) => { setCustomArea(value); updateDraft({ areaCode: value.trim() ? `CUSTOM_${value.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 55)}` : '', locationSource: 'manual' }); }} placeholder="Area not listed? Enter its name" placeholderTextColor={colors.textDisabled} style={styles.coordinateInput} accessibilityLabel="Unlisted area" />
+          <TextInput value={landmark} onChangeText={setLandmark} placeholder="Community, street, or landmark (optional)" placeholderTextColor={colors.textDisabled} style={styles.coordinateInput} accessibilityLabel="Community, street, or landmark" />
+          <Text style={styles.locationSource}>{draft.areaCode.startsWith('CUSTOM_') ? `Manual area: ${customArea}` : draft.locationSource === 'gps' ? `Area identified from GPS${gpsLabel ? `: ${gpsLabel}` : ''}` : draft.areaCode ? 'Area selected manually' : 'No area selected'}</Text>
         </View>
 
         <View accessibilityRole="radiogroup" style={styles.precisionSection}>
@@ -228,13 +474,10 @@ export default function ReportLocationScreen() {
 
         {privacy === 'exact' ? (
           <View style={styles.section}>
-            {locationError && (
-              <Banner variant="danger" title="Check the location" message={locationError} />
-            )}
             <Banner
               variant="info"
-              title="Incident location only"
-              message="Enter the location where the incident happened, not your current position. You can switch back to general area at any time."
+              title="Confirm this is the right incident location"
+              message="The GPS pin marks where you are reporting from and may differ from where the incident happened. Choose an area or enter incident coordinates manually if the event occurred elsewhere."
             />
             <CoordinateField
               label="Latitude"
@@ -242,6 +485,7 @@ export default function ReportLocationScreen() {
               value={latitude}
               onChangeText={(v) => {
                 setLatitude(v);
+                updateDraft({ locationSource: 'manual' });
                 setLocationError(null);
               }}
             />
@@ -251,14 +495,9 @@ export default function ReportLocationScreen() {
               value={longitude}
               onChangeText={(v) => {
                 setLongitude(v);
+                updateDraft({ locationSource: 'manual' });
                 setLocationError(null);
               }}
-            />
-            <Button
-              title={requestingLocation ? 'Getting location…' : 'Use my current location'}
-              variant="secondary"
-              onPress={handleUseCurrentLocation}
-              disabled={requestingLocation}
             />
           </View>
         ) : null}
@@ -357,6 +596,74 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceDefault,
     padding: spacing[4],
   },
+  gpsCard: {
+    gap: spacing[3],
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceDefault,
+    padding: spacing[4],
+  },
+  gpsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[3],
+  },
+  gpsIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.brandPrimarySubtle,
+  },
+  gpsHeadingCopy: {
+    flex: 1,
+    gap: spacing[1],
+  },
+  gpsTitle: {
+    color: colors.textPrimary,
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.bold,
+  },
+  gpsLabel: {
+    color: colors.textSecondary,
+    fontSize: fontSize.xs,
+  },
+  gpsCoordinates: {
+    color: colors.textPrimary,
+    fontSize: fontSize.sm,
+    fontFamily: 'monospace',
+    fontWeight: fontWeight.semibold,
+  },
+  gpsMeta: {
+    color: colors.textSecondary,
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+  },
+  adminDetails: {
+    borderTopWidth: 1,
+    borderTopColor: colors.borderDefault,
+    paddingTop: spacing[2],
+    gap: spacing[1],
+  },
+  adminDetail: {
+    color: colors.textSecondary,
+    fontSize: fontSize.xs,
+  },
+  geocodeNotice: {
+    color: colors.warning,
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+  },
+  gpsActions: {
+    gap: spacing[2],
+  },
+  mapDisclosure: {
+    color: colors.textSecondary,
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+  },
   sectionLabel: {
     fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
@@ -377,6 +684,9 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: fontSize.base,
   },
+  locationSource: { color: colors.textSecondary, fontSize: fontSize.xs, lineHeight: 18 },
+  mapPreview: { flexDirection: 'row', alignItems: 'center', gap: spacing[2], minHeight: 44, paddingHorizontal: spacing[3], borderRadius: radii.lg, backgroundColor: colors.brandPrimarySubtle },
+  mapPreviewText: { color: colors.brandPrimary, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
   areaOptions: {
     borderTopWidth: 1,
     borderTopColor: colors.borderDefault,

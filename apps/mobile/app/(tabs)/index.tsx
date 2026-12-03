@@ -18,7 +18,7 @@ const privacyPoints = [
   {
     icon: 'phone-portrait-outline' as const,
     title: 'Privacy at each step',
-    body: 'Location is only requested if you choose to share an exact pin.',
+    body: 'You decide whether to allow GPS access and whether to share an exact pin.',
   },
 ];
 
@@ -58,7 +58,7 @@ export default function HomeScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.hero}>
         <View style={styles.brandRow}>
-          <Image source={require('../../assets/images/reportsafe-logo.svg')} style={styles.logo} resizeMode="contain" accessibilityLabel="ReportSafe" />
+          <Image source={require('../../assets/images/reportsafe-logo.png')} style={styles.logo} resizeMode="contain" accessibilityLabel="ReportSafe" />
           <View style={styles.zeroTrace}>
             <Ionicons name="shield-checkmark-outline" size={15} color="#D6E3FF" />
             <Text style={styles.zeroTraceText}>PRIVATE REPORTING</Text>
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingHorizontal: spacing[5], paddingTop: spacing[4], paddingBottom: spacing[6], gap: spacing[5] },
   hero: { backgroundColor: '#0B1F3A', borderRadius: radii.xl, padding: spacing[5], gap: spacing[4] },
   brandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },
-  logo: { width: 158, height: 42 },
+  logo: { width: 158, height: 24 },
   zeroTrace: { flexDirection: 'row', alignItems: 'center', gap: spacing[1], paddingHorizontal: spacing[2], paddingVertical: spacing[2], borderRadius: radii.full, backgroundColor: '#18345A' },
   zeroTraceText: { color: '#D6E3FF', fontSize: 9, fontWeight: fontWeight.bold, letterSpacing: 0.5 },
   heading: { color: '#FFFFFF', fontSize: fontSize['3xl'], fontWeight: fontWeight.bold, lineHeight: 37, maxWidth: 310 },

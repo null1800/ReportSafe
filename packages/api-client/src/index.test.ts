@@ -15,8 +15,8 @@ describe('API client HTTP contracts', () => {
   it('submits citizen report with the backend body and parses receipt', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json({ publicReference: REF, recoverySecret: SECRET, status: 'new', areaCode: 'MATERO', createdAt: NOW, warning: 'Save your recoverySecret now.' }, 201));
     vi.stubGlobal('fetch', fetchMock);
-    const result = await createCitizenClient(config).submitReport({ category: 'theft', description: 'A bicycle was taken outside the market.', areaCode: 'MATERO', exactLocation: { latitude: -15, longitude: 28, accuracyMeters: 12 } });
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3001/api/v1/reports', expect.objectContaining({ method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ category: 'theft', description: 'A bicycle was taken outside the market.', areaCode: 'MATERO', exactLocation: { latitude: -15, longitude: 28, accuracyMeters: 12 } }) }));
+    const result = await createCitizenClient(config).submitReport({ category: 'theft', description: 'A bicycle was taken outside the market.', areaCode: 'MATERO', exactLocation: { latitude: -15, longitude: 28, accuracyMeters: 12, capturedAt: NOW } });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3001/api/v1/reports', expect.objectContaining({ method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ category: 'theft', description: 'A bicycle was taken outside the market.', areaCode: 'MATERO', exactLocation: { latitude: -15, longitude: 28, accuracyMeters: 12, capturedAt: NOW } }) }));
     expect(result.publicReference).toBe(REF);
   });
 
@@ -144,6 +144,32 @@ describe('API client HTTP contracts', () => {
     expect(fetchMock.mock.calls[0]).toEqual([`http://localhost:3001/api/v1/officers/reports/${UUID}`, expect.objectContaining({ method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer officer-jwt' }, body: undefined })]);
     expect(fetchMock.mock.calls[1]).toEqual([`http://localhost:3001/api/v1/officers/reports/${UUID}/status`, expect.objectContaining({ method: 'PATCH', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer officer-jwt' }, body: JSON.stringify({ status: 'resolved', reason: 'Verified with witnesses' }) })]);
     expect(fetchMock.mock.calls[2]).toEqual([`http://localhost:3001/api/v1/officers/reports/${UUID}/messages`, expect.objectContaining({ method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer officer-jwt' }, body: JSON.stringify({ body: 'Thanks' }) })]);
+  });
+
+  it('loads restricted exact-location metadata for authorized report details', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({
+      exactLocation: {
+        reportId: UUID,
+        latitude: -15.3875,
+        longitude: 28.3228,
+        accuracyMeters: 8,
+        capturedAt: NOW,
+        createdAt: NOW,
+        locationLabel: 'Matero, Lusaka, Lusaka Province',
+      },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await createOfficerClient(config).getExactLocation(UUID);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://localhost:3001/api/v1/officers/reports/${UUID}/exact-location`,
+      expect.objectContaining({
+        method: 'GET',
+        headers: { Accept: 'application/json', Authorization: 'Bearer officer-jwt' },
+      })
+    );
+    expect(result.capturedAt).toBe(NOW);
   });
 
   it('throws on malformed successful response', async () => {

@@ -1,11 +1,18 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { ReportCategory, ReportReceipt } from '@reportsafe/api-client';
+import type { ProcessedPhoto } from '../components/PhotoAttachment';
+import type { DetectedLocation } from '../lib/location';
 
 export interface ReportDraft {
   category?: ReportCategory;
   description: string;
   areaCode: string;
-  exactLocation?: { latitude: number; longitude: number; accuracyMeters?: number };
+  exactLocation?: { latitude: number; longitude: number; accuracyMeters?: number; capturedAt?: string };
+  detectedLocation?: DetectedLocation;
+  locationPermission?: 'granted' | 'declined' | 'denied' | 'services-disabled';
+  locationSource?: 'gps' | 'manual';
+  locationLabel?: string;
+  photos: ProcessedPhoto[];
   latitude?: number;
   longitude?: number;
 }
@@ -23,7 +30,8 @@ interface ReportContextType {
 const defaultDraft: ReportDraft = {
   category: undefined,
   description: '',
-  areaCode: 'MATERO',
+  areaCode: '',
+  photos: [],
 };
 
 const ReportContext = createContext<ReportContextType | undefined>(undefined);

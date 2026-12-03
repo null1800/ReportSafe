@@ -8,7 +8,8 @@ import {
   TextStyle,
   PressableProps,
 } from 'react-native';
-import { colors, spacing, fontSize, fontWeight, radii, tapTarget } from '@reportsafe/ui-tokens';
+import { spacing, fontSize, fontWeight, radii, tapTarget } from '@reportsafe/ui-tokens';
+import { useThemeColors } from '../lib/useThemeColors';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -36,11 +37,24 @@ export const Button: React.FC<ButtonProps> = ({
   onPress,
   ...rest
 }) => {
+  const theme = useThemeColors();
   const isDisabled = disabled || loading;
+  const variantColor =
+    variant === 'primary' ? theme.brandPrimary :
+    variant === 'secondary' || variant === 'outline' || variant === 'ghost' ? theme.brandPrimary :
+    theme.danger;
+  const backgroundColor =
+    variant === 'secondary' ? theme.brandPrimarySubtle :
+    variant === 'primary' ? theme.brandPrimary :
+    variant === 'danger' ? theme.danger :
+    'transparent';
+  const textColor = variant === 'primary' || variant === 'danger' ? theme.textInverse : theme.brandPrimary;
 
   const containerStyles = [
     styles.base,
     styles[variant],
+    ...(variant === 'outline' ? [{ borderColor: variantColor }] : []),
+    { backgroundColor },
     styles[`size_${size}`],
     isDisabled && styles.disabled,
     style,
@@ -49,8 +63,9 @@ export const Button: React.FC<ButtonProps> = ({
   const textStyles = [
     styles.textBase,
     styles[`text_${variant}`],
+    { color: textColor },
     styles[`textSize_${size}`],
-    isDisabled && styles.textDisabled,
+    isDisabled && { color: theme.textDisabled },
     textStyle,
   ];
 
@@ -69,7 +84,7 @@ export const Button: React.FC<ButtonProps> = ({
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={variant === 'primary' || variant === 'danger' ? colors.textInverse : colors.brandPrimary}
+          color={textColor}
         />
       ) : (
         <>
@@ -97,20 +112,12 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   // Variants
-  primary: {
-    backgroundColor: colors.brandPrimary,
-  },
-  secondary: {
-    backgroundColor: colors.brandPrimarySubtle,
-  },
+  primary: {},
+  secondary: {},
   outline: {
-    backgroundColor: 'transparent',
     borderWidth: 1.5,
-    borderColor: colors.brandPrimary,
   },
-  danger: {
-    backgroundColor: colors.danger,
-  },
+  danger: {},
   ghost: {
     backgroundColor: 'transparent',
   },
@@ -135,24 +142,11 @@ const styles = StyleSheet.create({
     fontWeight: fontWeight.semibold,
     textAlign: 'center',
   },
-  text_primary: {
-    color: colors.textInverse,
-  },
-  text_secondary: {
-    color: colors.brandPrimary,
-  },
-  text_outline: {
-    color: colors.brandPrimary,
-  },
-  text_danger: {
-    color: colors.textInverse,
-  },
-  text_ghost: {
-    color: colors.brandPrimary,
-  },
-  textDisabled: {
-    color: colors.textDisabled,
-  },
+  text_primary: {},
+  text_secondary: {},
+  text_outline: {},
+  text_danger: {},
+  text_ghost: {},
   textSize_sm: {
     fontSize: fontSize.sm,
   },

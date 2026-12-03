@@ -82,9 +82,9 @@ export default function DashboardTopNavbar({
     .toUpperCase();
 
   return (
-    <header className="sticky top-0 z-30 flex h-[68px] shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface-1)] px-4 shadow-sm md:px-7">
+    <header className="sticky top-0 z-30 flex min-h-[82px] shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface-1)] px-4 shadow-sm md:px-7">
       {/* Left: Mobile hamburger + Dynamic Breadcrumbs */}
-      <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+      <div className="flex min-w-0 items-center gap-3 sm:gap-5">
         <button
           type="button"
           aria-label="Open navigation menu"
@@ -98,13 +98,13 @@ export default function DashboardTopNavbar({
           </svg>
         </button>
 
-        <div className="min-w-0 border-l border-[var(--border)] pl-3 sm:pl-4">
-          <div className="mb-0.5 flex items-center gap-2">
+        <div className="min-w-0 border-l border-[var(--border)] pl-3 sm:pl-5">
+          <div className="mb-1 flex items-center gap-2">
             <span className="font-mono text-[9px] font-bold tracking-[0.16em] text-[var(--text-muted)] uppercase">
               {routeMeta.category}
             </span>
           </div>
-          <h1 className="truncate text-sm font-semibold leading-tight tracking-tight text-[var(--text-primary)] sm:text-base">
+          <h1 className="truncate text-base font-bold leading-tight tracking-tight text-[var(--text-primary)] sm:text-lg">
             {routeMeta.title}
           </h1>
         </div>

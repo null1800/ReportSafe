@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import type { Officer } from '../lib/api';
+import ReportSafeLogo from './ReportSafeLogo';
 
 interface DashboardSidebarProps {
   officer: Officer;
@@ -113,14 +114,12 @@ export default function DashboardSidebar({
       <div>
         <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
-            <picture className="block w-[118px] shrink-0">
-              <source srcSet="/reportsafe-logo.svg" media="(prefers-color-scheme: dark)" />
-              <img
-                src="/reportsafe-logo-light.svg"
+            <div className="block w-[118px] shrink-0">
+              <ReportSafeLogo
                 alt="ReportSafe"
                 className="block h-auto max-h-10 w-full object-contain object-left"
               />
-            </picture>
+            </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="rounded bg-[var(--brand-light)] px-1.5 py-0.2 text-[9px] font-bold text-[var(--brand-ink)] uppercase">

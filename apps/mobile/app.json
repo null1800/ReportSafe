@@ -18,7 +18,7 @@
       "infoPlist": {
         "NSCameraUsageDescription": "Used to attach photos to your report",
         "NSPhotoLibraryUsageDescription": "Used to attach images from your gallery to your report",
-        "NSLocationWhenInUseUsageDescription": "Used only when you choose 'Share exact location' — never collected automatically"
+        "NSLocationWhenInUseUsageDescription": "Used with your permission to detect the reporting location. Exact coordinates are included in a report only if you choose that option."
       }
     },
     "android": {
@@ -47,7 +47,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Used only when you choose 'Share exact location' — never collected automatically."
+          "locationAlwaysAndWhenInUsePermission": "Used with your permission to detect the reporting location. Exact coordinates are included in a report only if you choose that option."
         }
       ],
       "expo-font",
