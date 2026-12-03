@@ -91,7 +91,7 @@ export const OfficerLoginBodySchema = z.object({ email: z.string().email(), pass
 export const OfficerTokenSchema = z.object({
   token: z.string(), officer: z.object({
     id: z.string().uuid(), name: z.string(), badgeNumber: z.string(), email: z.string().email(),
-    role: z.enum(['officer', 'supervisor', 'admin']), stationId: z.string().uuid().nullable(),
+    role: z.enum(['SYSTEM_ADMIN','PROVINCIAL_COMMANDER','DISTRICT_COMMANDER','STATION_SUPERVISOR','INVESTIGATING_OFFICER','AUDITOR','officer','supervisor','admin']), stationId: z.string().uuid().nullable(),
   }),
 });
 
@@ -101,7 +101,7 @@ export const OfficerProfileSchema = z.object({
     name: z.string(),
     badgeNumber: z.string(),
     email: z.string().email(),
-    role: z.enum(['officer', 'supervisor', 'admin']),
+    role: z.enum(['SYSTEM_ADMIN','PROVINCIAL_COMMANDER','DISTRICT_COMMANDER','STATION_SUPERVISOR','INVESTIGATING_OFFICER','AUDITOR','officer','supervisor','admin']),
     stationId: z.string().uuid().nullable(),
     active: z.boolean(),
     hasTotp: z.boolean(),
@@ -227,6 +227,20 @@ export function createOfficerClient(config: ApiClientConfig) {
     updateReportStatus(id: string, status: z.infer<typeof ReportStatusSchema>, reason: string) {
       return request(config, 'PATCH', `/officers/reports/${encodeURIComponent(id)}/status`, {
         body: { status, reason }, schema: z.object({ report: z.object({ id: z.string().uuid(), publicReference: z.string(), status: ReportStatusSchema, updatedAt: IsoDate }) }), auth: true,
+      });
+    },
+    assignReport(id: string, officerId: string, reason: string) {
+      return request(config, 'POST', `/officers/reports/${encodeURIComponent(id)}/assign`, {
+        body: { officerId, reason },
+        schema: z.object({ assignment: z.object({ id: z.string().uuid(), reportId: z.string().uuid(), assignedOfficerId: z.string().uuid().nullable(), assignmentStatus: z.string() }) }),
+        auth: true,
+      });
+    },
+    escalateReport(id: string, destination: 'station' | 'district' | 'province', reason: string, destinationUnitId?: string) {
+      return request(config, 'POST', `/officers/reports/${encodeURIComponent(id)}/escalate`, {
+        body: { destination, reason, destinationUnitId },
+        schema: z.object({ escalated: z.boolean(), destination: z.enum(['station', 'district', 'province']) }),
+        auth: true,
       });
     },
     replyToReport(id: string, body: string) {

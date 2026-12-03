@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 import { SubmitReportBodySchema, OfficerLoginBodySchema } from '@reportsafe/api-client';
 
 describe('Mobile API client contracts', () => {

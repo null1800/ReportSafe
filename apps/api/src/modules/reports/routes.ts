@@ -10,6 +10,7 @@ import {
   reportLocationsExact,
   reportMessages,
   reportStatusHistory,
+  reportRoutingHistory,
 } from '../../db/schema/index.js';
 import {
   generatePublicReference,
@@ -25,6 +26,8 @@ import {
   CITIZEN_SESSION_TTL_SECONDS,
 } from '../../lib/redis.js';
 import { requireCitizenSession } from '../../lib/auth-guards.js';
+import { routeReport } from '../../lib/routing.js';
+import { citizenStatusDescription } from '../../lib/status-transitions.js';
 
 const createReportSchema = z.object({
   category: z.enum([
@@ -98,6 +101,12 @@ export async function reportRoutes(fastify: FastifyInstance) {
     const recoverySecret = generateRecoverySecret();
     const credentialHash = hashRecoverySecret(recoverySecret);
 
+    const routing = await routeReport({
+      reportId: '00000000-0000-0000-0000-000000000000',
+      areaCode: area.code,
+      exactLocation: input.exactLocation,
+    });
+
     const created = await db.transaction(async (tx) => {
       const [report] = await tx
         .insert(reports)
@@ -106,7 +115,12 @@ export async function reportRoutes(fastify: FastifyInstance) {
           category: input.category,
           description: input.description,
           areaCode: area.code,
-          stationId: area.stationId,
+          stationId: routing.stationId,
+          routingStatus: routing.state,
+          routingReason: routing.reason,
+          locationPrivacy: input.exactLocation ? 'exact' : 'area',
+          administrativeDistrictId: routing.administrativeDistrictId,
+          policeDistrictId: routing.districtId,
         })
         .returning({
           id: reports.id,
@@ -135,6 +149,15 @@ export async function reportRoutes(fastify: FastifyInstance) {
           geog: sql`ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography`,
         });
       }
+
+      await tx.insert(reportRoutingHistory).values({
+        reportId: report.id,
+        toStationId: routing.stationId,
+        action: 'AUTOMATIC_ROUTING',
+        reason: routing.reason,
+        routingState: routing.state,
+        actorOfficerId: null,
+      });
 
       return report;
     });
@@ -287,7 +310,14 @@ export async function reportRoutes(fastify: FastifyInstance) {
 
     return reply.status(200).send({
       report,
-      statusHistory: history,
+      statusHistory: history.map((entry) => ({
+        id: entry.id,
+        oldStatus: entry.oldStatus,
+        newStatus: entry.newStatus,
+        citizenDescription: citizenStatusDescription(entry.newStatus),
+        reason: null,
+        changedAt: entry.changedAt,
+      })),
       messages,
     });
   });

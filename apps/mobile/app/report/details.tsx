@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { router } from 'expo-router';
-import { colors, spacing, fontSize, fontWeight } from '@reportsafe/ui-tokens';
-import { categoryLabels } from '@reportsafe/ui-tokens';
+import { colors, spacing, fontSize, fontWeight, radii, categoryLabels } from '@reportsafe/ui-tokens';
 import { Stepper, FormField, Button, Banner } from '../../src/components';
+import { ScreenHeader, StepFooter } from '../../src/components/layout';
 import { useReportContext } from '../../src/context/ReportContext';
 
 const steps = [
@@ -13,16 +13,23 @@ const steps = [
   { title: 'Review' },
 ];
 
+const MIN_LENGTH = 10;
+const MAX_LENGTH = 2000;
+
 export default function ReportDetailsScreen() {
   const { draft, updateDraft } = useReportContext();
   const [description, setDescription] = useState(draft.description);
   const [touched, setTouched] = useState(false);
 
-  const isValid = description.trim().length >= 10 && description.trim().length <= 2000;
-  const errorMsg =
-    touched && description.trim().length < 10
-      ? 'Description must be at least 10 characters.'
-      : undefined;
+  const length = description.trim().length;
+  const isValid = length >= MIN_LENGTH && length <= MAX_LENGTH;
+
+  let errorMsg: string | undefined;
+  if (length > MAX_LENGTH) {
+    errorMsg = `Description must be ${MAX_LENGTH} characters or fewer.`;
+  } else if (touched && length < MIN_LENGTH) {
+    errorMsg = `Description must be at least ${MIN_LENGTH} characters.`;
+  }
 
   const handleNext = () => {
     setTouched(true);
@@ -36,30 +43,39 @@ export default function ReportDetailsScreen() {
     <View style={styles.container}>
       <Stepper steps={steps} currentStep={1} style={styles.stepper} />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <Text style={styles.categoryBadge}>
-            Category: {draft.category ? categoryLabels[draft.category] : 'None'}
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.categoryRow}>
+          <Text style={styles.categoryLabel}>Reporting</Text>
+          <Text style={styles.categoryValue} numberOfLines={1}>
+            {draft.category ? categoryLabels[draft.category] : 'No category selected'}
           </Text>
-          <Text style={styles.heading}>Describe what happened</Text>
-          <Text style={styles.subheading}>
-            Be as specific as possible about the issue, when it occurred, and any observable details.
-            Do not include names or personal details if you want complete anonymity.
-          </Text>
+          <Pressable
+            onPress={() => router.back()}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Change category"
+          >
+            <Text style={styles.changeLink}>Change</Text>
+          </Pressable>
         </View>
+
+        <ScreenHeader
+          title="Describe what happened"
+          description="Be as specific as possible about the issue, when it occurred, and any observable details."
+        />
 
         <Banner
           variant="info"
           title="Privacy reminder"
-          message="Descriptions are reviewed by verified officers only. Any contact information you provide here is optional."
+          message="Descriptions are reviewed by verified officers only. Leave out names, phone numbers and anything else that could identify you."
         />
 
         <FormField
           label="Detailed description"
           required
           multiline
-          placeholder="For example: There has been continuous loud noise coming from the commercial premise behind North Quay since 11 PM..."
-          hint={`${description.length} / 2000 characters (minimum 10)`}
+          placeholder="For example: Around 11 PM, two people broke the lock on the shop behind North Quay and carried out boxes…"
+          hint={`${description.length} / ${MAX_LENGTH} characters (minimum ${MIN_LENGTH})`}
           value={description}
           onChangeText={(text) => {
             setDescription(text);
@@ -70,13 +86,9 @@ export default function ReportDetailsScreen() {
         />
       </ScrollView>
 
-      <View style={styles.footer}>
-        <Button
-          title="Continue to Location"
-          disabled={!isValid}
-          onPress={handleNext}
-        />
-      </View>
+      <StepFooter>
+        <Button title="Continue to Location" disabled={!isValid} onPress={handleNext} />
+      </StepFooter>
     </View>
   );
 }
@@ -95,32 +107,30 @@ const styles = StyleSheet.create({
   content: {
     padding: spacing[6],
     gap: spacing[6],
-    paddingBottom: spacing[12],
+    paddingBottom: spacing[8],
   },
-  header: {
+  categoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing[2],
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2],
+    borderRadius: radii.md,
+    backgroundColor: colors.bgSubtle,
   },
-  categoryBadge: {
-    fontSize: fontSize.xs,
-    fontWeight: fontWeight.semibold,
-    color: colors.brandPrimary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  heading: {
-    fontSize: fontSize['2xl'],
-    fontWeight: fontWeight.bold,
-    color: colors.textPrimary,
-  },
-  subheading: {
+  categoryLabel: {
     fontSize: fontSize.sm,
     color: colors.textSecondary,
-    lineHeight: fontSize.sm * 1.5,
   },
-  footer: {
-    padding: spacing[6],
-    borderTopWidth: 1,
-    borderTopColor: colors.borderDefault,
-    backgroundColor: colors.surfaceDefault,
+  categoryValue: {
+    flex: 1,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.textPrimary,
+  },
+  changeLink: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.brandPrimary,
   },
 });

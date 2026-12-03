@@ -22,7 +22,18 @@ export default function LoginPage() {
       );
       saveToken(result.token);
       saveLoginOfficer(result.officer);
-      navigate('/inbox');
+      const destinations: Record<string, string> = {
+        SYSTEM_ADMIN: '/overview',
+        PROVINCIAL_COMMANDER: '/overview',
+        DISTRICT_COMMANDER: '/overview',
+        STATION_SUPERVISOR: '/inbox',
+        INVESTIGATING_OFFICER: '/inbox',
+        AUDITOR: '/audit',
+        admin: '/overview',
+        supervisor: '/inbox',
+        officer: '/inbox',
+      };
+      navigate(destinations[result.officer.role] ?? '/overview');
     } catch (err: unknown) {
       if (err instanceof Error && (err.message.includes('Two-factor authentication code') || (err as any).code === 'TOTP_REQUIRED')) {
         setTotpRequired(true);

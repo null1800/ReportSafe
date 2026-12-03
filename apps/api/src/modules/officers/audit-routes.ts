@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '../../db/index.js';
 import { alerts, areas, auditActionEnum, auditLogs, reports } from '../../db/schema/index.js';
 import { requireOfficer } from '../../lib/auth-guards.js';
+import { canonicalRole } from '../../lib/rbac.js';
 
 const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -15,7 +16,8 @@ const querySchema = z.object({
 
 function scrubMetadata(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(scrubMetadata);
-  if (!value || typeof value !== 'object') return value;
+  if (value === null) return {};
+  if (typeof value !== 'object') return value;
   return Object.fromEntries(Object.entries(value as Record<string, unknown>)
     .filter(([key]) => !/(secret|credential|password|token|latitude|longitude|coordinates?|\blat\b|\blng\b)/i.test(key))
     .map(([key, child]) => [key, scrubMetadata(child)]));
@@ -23,7 +25,7 @@ function scrubMetadata(value: unknown): unknown {
 
 export async function auditRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/officers/audit-logs', {
-    preHandler: [requireOfficer(['supervisor', 'admin'])],
+    preHandler: [requireOfficer(['AUDITOR', 'SYSTEM_ADMIN', 'PROVINCIAL_COMMANDER', 'DISTRICT_COMMANDER', 'STATION_SUPERVISOR', 'supervisor', 'admin'])],
   }, async (req, reply) => {
     const query = querySchema.parse(req.query);
     const actor = req.officer!;
@@ -34,7 +36,8 @@ export async function auditRoutes(fastify: FastifyInstance) {
 
     // The audit schema has no station column. Resolve resource ownership for
     // supported resources. Unknown resource types stay excluded for station users.
-    if (actor.role !== 'admin') {
+    const canonicalRoleName = canonicalRole(actor.role);
+    if (canonicalRoleName !== 'SYSTEM_ADMIN' && canonicalRoleName !== 'AUDITOR' && canonicalRoleName !== 'PROVINCIAL_COMMANDER') {
       const stationScope = or(
         and(eq(auditLogs.resourceType, 'report'), sql`${reports.id}::text = ${auditLogs.resourceId}`, eq(reports.stationId, actor.stationId)),
         and(eq(auditLogs.resourceType, 'alert'), sql`${alerts.id}::text = ${auditLogs.resourceId}`, eq(areas.stationId, actor.stationId)),

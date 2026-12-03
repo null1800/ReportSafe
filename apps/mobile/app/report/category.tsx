@@ -1,27 +1,21 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { router } from 'expo-router';
-import { colors, spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
-import { categoryLabels } from '@reportsafe/ui-tokens';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, spacing, fontSize, fontWeight, radii, categoryLabels } from '@reportsafe/ui-tokens';
 import type { ReportCategory } from '@reportsafe/api-client';
-import { Stepper, Card, Button } from '../../src/components';
+import { StepFooter } from '../../src/components/layout';
+import type { IconName } from '../../src/components/layout';
 import { useReportContext } from '../../src/context/ReportContext';
 
-const steps = [
-  { title: 'Category' },
-  { title: 'Details' },
-  { title: 'Location' },
-  { title: 'Review' },
-];
-
-const categoryIcons: Record<ReportCategory, string> = {
-  theft: '🔓',
-  assault: '⚠️',
-  drugs: '💊',
-  vandalism: '🏚️',
-  suspicious_activity: '👁️',
-  gender_based_violence: '🛡️',
-  other: '📝',
+const categoryIcons: Record<ReportCategory, IconName> = {
+  theft: 'lock-open-outline',
+  assault: 'warning-outline',
+  drugs: 'medical-outline',
+  vandalism: 'hammer-outline',
+  suspicious_activity: 'eye-outline',
+  gender_based_violence: 'shield-outline',
+  other: 'ellipsis-horizontal-circle-outline',
 };
 
 const categoryDescriptions: Record<ReportCategory, string> = {
@@ -37,10 +31,6 @@ const categoryDescriptions: Record<ReportCategory, string> = {
 export default function ReportCategoryScreen() {
   const { draft, updateDraft } = useReportContext();
 
-  const handleSelectCategory = (cat: ReportCategory) => {
-    updateDraft({ category: cat });
-  };
-
   const handleNext = () => {
     if (draft.category) {
       router.push('/report/details');
@@ -49,48 +39,98 @@ export default function ReportCategoryScreen() {
 
   return (
     <View style={styles.container}>
-      <Stepper steps={steps} currentStep={0} style={styles.stepper} />
+      <View style={styles.hero}>
+        <View style={styles.heroTopRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+            style={({ pressed }) => [styles.backLink, pressed && styles.pressed]}
+          >
+            <Ionicons name="arrow-back" size={18} color="#D6E3FF" />
+            <Text style={styles.backText}>Back</Text>
+          </Pressable>
+          <Text style={styles.stepCount}>STEP 1 OF 4</Text>
+        </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <Text style={styles.heading}>What are you reporting?</Text>
-          <Text style={styles.subheading}>
-            Select the category that best matches the crime or safety issue. This helps route your report to the appropriate station officers.
+        <View style={styles.heroCopy}>
+          <Text accessibilityRole="header" style={styles.heading}>Choose a category</Text>
+          <Text style={styles.description}>
+            Select the type of incident so it reaches the right Lusaka unit.
           </Text>
         </View>
 
-        <View style={styles.grid}>
-          {(Object.keys(categoryLabels) as ReportCategory[]).map((cat) => {
-            const isSelected = draft.category === cat;
+        <View
+          accessibilityRole="progressbar"
+          accessibilityLabel="Report progress"
+          accessibilityValue={{ min: 0, max: 100, now: 25 }}
+          style={styles.progressTrack}
+        >
+          <View style={styles.progressValue} />
+        </View>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content}>
+        <View accessibilityRole="radiogroup" style={styles.categoryList}>
+          {(Object.keys(categoryLabels) as ReportCategory[]).map((category) => {
+            const selected = draft.category === category;
+
             return (
-              <Card
-                key={cat}
-                variant={isSelected ? 'raised' : 'default'}
-                style={[styles.card, isSelected && styles.cardSelected]}
-                onPress={() => handleSelectCategory(cat)}
-                accessibilityLabel={`${categoryLabels[cat]}: ${categoryDescriptions[cat]}`}
+              <Pressable
+                key={category}
+                accessibilityRole="radio"
+                accessibilityState={{ selected, checked: selected }}
+                accessibilityLabel={`${categoryLabels[category]}. ${categoryDescriptions[category]}`}
+                onPress={() => updateDraft({ category })}
+                style={({ pressed }) => [
+                  styles.categoryCard,
+                  selected && styles.categoryCardSelected,
+                  pressed && styles.pressed,
+                ]}
               >
-                <View style={styles.cardHeader}>
-                  <Text style={styles.icon}>{categoryIcons[cat]}</Text>
-                  <Text style={[styles.cardTitle, isSelected && styles.titleSelected]}>
-                    {categoryLabels[cat]}
-                  </Text>
-                  {isSelected && <Text style={styles.checkIcon}>✓</Text>}
+                <View style={[styles.categoryIcon, selected && styles.categoryIconSelected]}>
+                  <Ionicons
+                    name={categoryIcons[category]}
+                    size={20}
+                    color={selected ? colors.textInverse : colors.textPrimary}
+                  />
                 </View>
-                <Text style={styles.cardDescription}>{categoryDescriptions[cat]}</Text>
-              </Card>
+
+                <View style={styles.categoryCopy}>
+                  <Text style={styles.categoryTitle}>{categoryLabels[category]}</Text>
+                  <Text style={styles.categoryDescription}>
+                    {categoryDescriptions[category]}
+                  </Text>
+                </View>
+
+                <Ionicons
+                  name={selected ? 'checkmark-circle' : 'radio-button-off'}
+                  size={21}
+                  color={selected ? colors.brandPrimary : colors.borderDefault}
+                />
+              </Pressable>
             );
           })}
         </View>
       </ScrollView>
 
-      <View style={styles.footer}>
-        <Button
-          title="Continue to Details"
+      <StepFooter>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Continue to details"
+          accessibilityState={{ disabled: !draft.category }}
           disabled={!draft.category}
           onPress={handleNext}
-        />
-      </View>
+          style={({ pressed }) => [
+            styles.continueButton,
+            !draft.category && styles.continueButtonDisabled,
+            pressed && draft.category && styles.pressed,
+          ]}
+        >
+          <Text style={styles.continueText}>Continue to Details</Text>
+          <Ionicons name="arrow-forward" size={18} color={colors.textInverse} />
+        </Pressable>
+      </StepFooter>
     </View>
   );
 }
@@ -100,74 +140,127 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bgDefault,
   },
-  stepper: {
+  hero: {
+    backgroundColor: '#0B1F3A',
     paddingHorizontal: spacing[6],
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderDefault,
-    backgroundColor: colors.surfaceDefault,
+    paddingTop: spacing[4],
+    paddingBottom: spacing[4],
+    gap: spacing[4],
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  backLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[1],
+    minHeight: 32,
+  },
+  backText: {
+    color: '#D6E3FF',
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+  },
+  stepCount: {
+    color: '#D6E3FF',
+    fontSize: 11,
+    fontFamily: 'monospace',
+  },
+  heroCopy: {
+    gap: spacing[1],
+  },
+  heading: {
+    color: colors.textInverse,
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
+    lineHeight: 28,
+  },
+  description: {
+    color: '#D6E3FF',
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: radii.full,
+    backgroundColor: '#18345A',
+    overflow: 'hidden',
+  },
+  progressValue: {
+    width: '25%',
+    height: '100%',
+    borderRadius: radii.full,
+    backgroundColor: colors.textInverse,
   },
   content: {
     padding: spacing[6],
-    gap: spacing[6],
-    paddingBottom: spacing[12],
+    paddingBottom: spacing[8],
   },
-  header: {
+  categoryList: {
     gap: spacing[2],
   },
-  heading: {
-    fontSize: fontSize['2xl'],
-    fontWeight: fontWeight.bold,
-    color: colors.textPrimary,
-  },
-  subheading: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
-    lineHeight: fontSize.sm * 1.5,
-  },
-  grid: {
-    gap: spacing[3],
-  },
-  card: {
-    gap: spacing[2],
-    borderRadius: radii.xl,
-  },
-  cardSelected: {
-    borderColor: colors.brandPrimary,
-    borderWidth: 2,
-    backgroundColor: colors.brandPrimarySubtle,
-  },
-  cardHeader: {
+  categoryCard: {
+    minHeight: 72,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing[3],
+    padding: spacing[4],
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceDefault,
   },
-  icon: {
-    fontSize: 24,
+  categoryCardSelected: {
+    borderWidth: 2,
+    borderColor: colors.brandPrimary,
   },
-  cardTitle: {
-    fontSize: fontSize.base,
-    fontWeight: fontWeight.semibold,
-    color: colors.textPrimary,
+  categoryIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.brandPrimarySubtle,
+  },
+  categoryIconSelected: {
+    backgroundColor: '#0B1F3A',
+  },
+  categoryCopy: {
     flex: 1,
+    gap: 2,
   },
-  titleSelected: {
-    color: colors.brandPrimary,
+  categoryTitle: {
+    color: colors.textPrimary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
   },
-  checkIcon: {
-    fontSize: fontSize.base,
-    color: colors.brandPrimary,
+  categoryDescription: {
+    color: colors.textSecondary,
+    fontSize: fontSize.xs,
+    lineHeight: 17,
+  },
+  continueButton: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing[2],
+    borderRadius: radii.lg,
+    backgroundColor: '#0B1F3A',
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
+  },
+  continueButtonDisabled: {
+    opacity: 0.5,
+  },
+  continueText: {
+    color: colors.textInverse,
+    fontSize: fontSize.sm,
     fontWeight: fontWeight.bold,
   },
-  cardDescription: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
-    lineHeight: fontSize.sm * 1.4,
-    paddingLeft: 36,
-  },
-  footer: {
-    padding: spacing[6],
-    borderTopWidth: 1,
-    borderTopColor: colors.borderDefault,
-    backgroundColor: colors.surfaceDefault,
+  pressed: {
+    opacity: 0.75,
   },
 });

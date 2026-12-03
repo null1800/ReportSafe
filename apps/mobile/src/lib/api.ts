@@ -6,9 +6,13 @@
  */
 import { createCitizenClient } from '@reportsafe/api-client';
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
-const BASE_URL =
-  process.env['EXPO_PUBLIC_API_URL'] ?? 'http://localhost:3001';
+const DEFAULT_API_URL =
+  Platform.OS === 'android' ? 'http://10.0.2.2:3001' : 'http://localhost:3001';
+
+const configuredBaseUrl = process.env['EXPO_PUBLIC_API_URL']?.trim();
+const BASE_URL = configuredBaseUrl || DEFAULT_API_URL;
 
 export const citizenClient = createCitizenClient({
   baseUrl: BASE_URL,

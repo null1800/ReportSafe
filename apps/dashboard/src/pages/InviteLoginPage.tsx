@@ -28,7 +28,7 @@ type RedeemResponse = {
     name: string;
     badgeNumber: string;
     email: string;
-    role: 'officer' | 'supervisor' | 'admin';
+    role: 'SYSTEM_ADMIN' | 'PROVINCIAL_COMMANDER' | 'DISTRICT_COMMANDER' | 'STATION_SUPERVISOR' | 'INVESTIGATING_OFFICER' | 'AUDITOR' | 'officer' | 'supervisor' | 'admin';
     stationId: string;
   };
 };

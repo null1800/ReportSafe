@@ -8,7 +8,7 @@ export interface BannerProps {
   title?: string;
   message: string;
   variant?: BannerVariant;
-  icon?: React.ReactNode;
+  icon?: React.ReactElement;
   style?: ViewStyle;
 }
 

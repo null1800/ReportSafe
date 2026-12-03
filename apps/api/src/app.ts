@@ -14,6 +14,7 @@ import { evidenceRoutes } from './modules/evidence/routes.js';
 import { alertRoutes } from './modules/alerts/routes.js';
 import { inviteRoutes } from './modules/invites/routes.js';
 import { auditRoutes } from './modules/officers/audit-routes.js';
+import { organisationRoutes } from './modules/organisation/routes.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -88,6 +89,7 @@ export async function buildApp() {
   await app.register(alertRoutes);
   await app.register(inviteRoutes);
   await app.register(auditRoutes);
+  await app.register(organisationRoutes);
 
   // Root welcome route
   app.get('/', async () => {

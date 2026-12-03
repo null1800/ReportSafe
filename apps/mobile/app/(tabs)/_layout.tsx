@@ -1,9 +1,17 @@
+import React from 'react';
 import { Tabs } from 'expo-router';
-import { colors } from '@reportsafe/ui-tokens';
+import { Ionicons } from '@expo/vector-icons';
+import type { ColorValue } from 'react-native';
+import { colors, fontSize, fontWeight } from '@reportsafe/ui-tokens';
 
-// Tab bar icons — using Unicode emoji as placeholder until icons library is added
-function TabIcon({ emoji }: { emoji: string }) {
-  return null; // replaced in F1 with a proper icon component
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+/** Outline when idle, filled when focused, so the active tab is not colour-only. */
+function tabIcon(idle: IconName, active: IconName) {
+  return function TabBarIcon({ color, size, focused }: { color: ColorValue | null; size: number; focused: boolean }) {
+    const iconColor = typeof color === 'string' ? color : colors.brandPrimary;
+    return <Ionicons name={focused ? active : idle} size={size} color={iconColor} />;
+  };
 }
 
 export default function TabLayout() {
@@ -12,12 +20,17 @@ export default function TabLayout() {
       screenOptions={{
         tabBarActiveTintColor: colors.brandPrimary,
         tabBarInactiveTintColor: colors.textSecondary,
+        tabBarLabelStyle: {
+          fontSize: fontSize.xs,
+          fontWeight: fontWeight.medium,
+        },
         tabBarStyle: {
-          backgroundColor: colors.bgDefault,
+          backgroundColor: colors.surfaceDefault,
           borderTopColor: colors.borderDefault,
         },
-        headerStyle: { backgroundColor: colors.brandPrimary },
-        headerTintColor: colors.textInverse,
+        headerStyle: { backgroundColor: colors.surfaceDefault },
+        headerTintColor: colors.textPrimary,
+        headerTitleStyle: { fontWeight: fontWeight.semibold },
       }}
     >
       <Tabs.Screen
@@ -25,6 +38,7 @@ export default function TabLayout() {
         options={{
           title: 'Home',
           tabBarLabel: 'Home',
+          tabBarIcon: tabIcon('home-outline', 'home'),
         }}
       />
       <Tabs.Screen
@@ -32,6 +46,7 @@ export default function TabLayout() {
         options={{
           title: 'Alerts',
           tabBarLabel: 'Alerts',
+          tabBarIcon: tabIcon('notifications-outline', 'notifications'),
         }}
       />
       <Tabs.Screen
@@ -39,6 +54,7 @@ export default function TabLayout() {
         options={{
           title: 'My report',
           tabBarLabel: 'My report',
+          tabBarIcon: tabIcon('document-text-outline', 'document-text'),
         }}
       />
     </Tabs>

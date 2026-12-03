@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { router } from 'expo-router';
-import { colors, spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
-import { categoryLabels } from '@reportsafe/ui-tokens';
+import { colors, spacing, fontSize, fontWeight, categoryLabels } from '@reportsafe/ui-tokens';
 import { Stepper, Card, Button, Banner } from '../../src/components';
+import { ScreenHeader, StepFooter } from '../../src/components/layout';
 import { useReportContext } from '../../src/context/ReportContext';
 import { citizenClient } from '../../src/lib/api';
+import { formatAreaCode } from '../../src/lib/format';
 
 const steps = [
   { title: 'Category' },
@@ -40,11 +41,15 @@ export default function ReportReviewScreen() {
       resetDraft();
       router.replace('/report/receipt');
     } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Failed to submit report to server. Please check your network connection and try again.'
-      );
+      if (err instanceof Error) {
+        if (err.message === 'Network request failed' || err.message.toLowerCase().includes('fetch')) {
+          setError('Cannot reach the ReportSafe server. Start the API on port 3001 and check that the app uses a reachable API address.');
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError('Failed to submit report to server. Please check your network connection and try again.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -55,48 +60,33 @@ export default function ReportReviewScreen() {
       <Stepper steps={steps} currentStep={3} style={styles.stepper} />
 
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <Text style={styles.heading}>Review your report</Text>
-          <Text style={styles.subheading}>
-            Check your submission before sending. Once submitted, your reference and recovery secret will be generated.
-          </Text>
-        </View>
+        <ScreenHeader
+          title="Review your report"
+          description="Check your submission before sending. Once submitted, your reference and recovery secret will be generated."
+        />
 
-        {error && (
-          <Banner
-            variant="danger"
-            title="Submission failed"
-            message={error}
-          />
-        )}
+        {error && <Banner variant="danger" title="Submission failed" message={error} />}
 
-        {/* Category summary */}
-        <Card variant="default">
-          <View style={styles.summaryItem}>
+        <Card variant="default" style={styles.summary}>
+          <View style={styles.row}>
             <Text style={styles.label}>Category</Text>
             <Text style={styles.value}>
               {draft.category ? categoryLabels[draft.category] : 'Not selected'}
             </Text>
           </View>
-        </Card>
 
-        {/* Location summary */}
-        <Card variant="default">
-          <View style={styles.summaryItem}>
-            <Text style={styles.label}>Location privacy</Text>
+          <View style={[styles.row, styles.rowDivider]}>
+            <Text style={styles.label}>Location</Text>
             <Text style={styles.value}>
               {draft.exactLocation
-                ? 'Exact coordinates (Shared)'
-                : `General area code: ${draft.areaCode || 'Unspecified area'}`}
+                ? 'Exact coordinates shared'
+                : `General area: ${formatAreaCode(draft.areaCode)}`}
             </Text>
           </View>
-        </Card>
 
-        {/* Description summary */}
-        <Card variant="default">
-          <View style={styles.summaryItem}>
+          <View style={[styles.row, styles.rowDivider]}>
             <Text style={styles.label}>Description</Text>
-            <Text style={styles.descriptionValue}>{draft.description}</Text>
+            <Text style={styles.description}>{draft.description}</Text>
           </View>
         </Card>
 
@@ -107,14 +97,14 @@ export default function ReportReviewScreen() {
         />
       </ScrollView>
 
-      <View style={styles.footer}>
+      <StepFooter>
         <Button
           title={submitting ? 'Submitting anonymously…' : error ? 'Retry submission' : 'Submit report'}
           loading={submitting}
           disabled={submitting}
           onPress={handleSubmit}
         />
-      </View>
+      </StepFooter>
     </View>
   );
 }
@@ -132,46 +122,33 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: spacing[6],
-    gap: spacing[4],
-    paddingBottom: spacing[12],
+    gap: spacing[5],
+    paddingBottom: spacing[8],
   },
-  header: {
-    gap: spacing[2],
+  summary: {
+    gap: 0,
   },
-  heading: {
-    fontSize: fontSize['2xl'],
-    fontWeight: fontWeight.bold,
-    color: colors.textPrimary,
-  },
-  subheading: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
-    lineHeight: fontSize.sm * 1.5,
-  },
-  summaryItem: {
+  row: {
     gap: spacing[1],
+    paddingVertical: spacing[3],
+  },
+  rowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: colors.borderDefault,
   },
   label: {
     fontSize: fontSize.xs,
     fontWeight: fontWeight.semibold,
     color: colors.textSecondary,
-    textTransform: 'uppercase',
   },
   value: {
     fontSize: fontSize.base,
     fontWeight: fontWeight.medium,
     color: colors.textPrimary,
   },
-  descriptionValue: {
+  description: {
     fontSize: fontSize.sm,
     color: colors.textPrimary,
     lineHeight: fontSize.sm * 1.5,
-    marginTop: 2,
-  },
-  footer: {
-    padding: spacing[6],
-    borderTopWidth: 1,
-    borderTopColor: colors.borderDefault,
-    backgroundColor: colors.surfaceDefault,
   },
 });

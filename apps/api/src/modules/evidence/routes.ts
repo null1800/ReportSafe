@@ -14,6 +14,7 @@ import { requireCitizenSession, requireOfficer } from '../../lib/auth-guards.js'
 import { recordAuditLog } from '../../lib/audit.js';
 import { AppError, ForbiddenError, NotFoundError } from '../../lib/errors.js';
 import { putEvidence, getEvidence } from '../../lib/evidence-storage.js';
+import { canonicalRole, getOfficerPermissions, officerCanViewReport } from '../../lib/rbac.js';
 
 const ALLOWED_MIME_TYPES: Record<string, { ext: string; isImage: boolean }> = {
   'image/jpeg': { ext: 'jpg', isImage: true },
@@ -132,8 +133,18 @@ export async function evidenceRoutes(fastify: FastifyInstance) {
       throw new NotFoundError('Report not found');
     }
 
-    if (currentOfficer.role === 'officer' && report.stationId !== currentOfficer.stationId) {
-      throw new ForbiddenError('You do not have access to reports outside your station');
+    const permissions = await getOfficerPermissions(currentOfficer.sub, canonicalRole(currentOfficer.role));
+    const canView = await officerCanViewReport(currentOfficer.sub, currentOfficer.role, id);
+    if (!canView || !permissions.has('reports.view_evidence')) {
+      await recordAuditLog({
+        actorId: currentOfficer.sub,
+        actorType: 'officer',
+        action: 'evidence_view',
+        resourceType: 'report',
+        resourceId: id,
+        outcome: 'DENIED',
+      });
+      throw new ForbiddenError('You do not have permission to view this report evidence');
     }
 
     const rows = await (req.rlsDb ?? db)
@@ -177,7 +188,9 @@ export async function evidenceRoutes(fastify: FastifyInstance) {
       throw new NotFoundError('Evidence not found');
     }
 
-    if (currentOfficer.role === 'officer' && row.stationId !== currentOfficer.stationId) {
+    const permissions = await getOfficerPermissions(currentOfficer.sub, canonicalRole(currentOfficer.role));
+    const canView = await officerCanViewReport(currentOfficer.sub, currentOfficer.role, row.reportId);
+    if (!canView || !permissions.has('reports.view_evidence')) {
       await recordAuditLog({
         actorId: currentOfficer.sub,
         actorType: 'officer',

@@ -1,39 +1,46 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert as NativeAlert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Share, Alert as NativeAlert } from 'react-native';
 import { router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, fontSize, fontWeight, radii } from '@reportsafe/ui-tokens';
 import { Card, Button, Banner } from '../../src/components';
+import { ScreenHeader, StepFooter } from '../../src/components/layout';
 import { useReportContext } from '../../src/context/ReportContext';
 
 export default function ReportReceiptScreen() {
   const { submittedReceipt } = useReportContext();
-  const [copied, setCopied] = useState(false);
   const [savedLocally, setSavedLocally] = useState(false);
   const [saving, setSaving] = useState(false);
 
   if (!submittedReceipt) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: spacing[6] }]}>
+      <View style={[styles.container, styles.emptyContainer]}>
         <Banner
           variant="danger"
           title="No receipt found"
           message="No submitted report was found. Please submit a new report to receive a receipt."
         />
-        <View style={{ marginTop: spacing[6], width: '100%' }}>
-          <Button title="Start a report" onPress={() => router.replace('/report')} />
-        </View>
+        <Button title="Start a report" onPress={() => router.replace('/report')} />
       </View>
     );
   }
 
   const receipt = submittedReceipt;
 
-  const handleCopyCredentials = () => {
-    // In production with Clipboard API:
-    // Clipboard.setStringAsync(`Reference: ${receipt.publicReference}\nRecovery Secret: ${receipt.recoverySecret}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+  // Opens the system share sheet, which includes "Copy". Nothing is reported as
+  // done unless the sheet actually opens.
+  const handleShareCredentials = async () => {
+    try {
+      await Share.share({
+        message: `ReportSafe reference: ${receipt.publicReference}\nRecovery secret: ${receipt.recoverySecret}`,
+      });
+    } catch {
+      NativeAlert.alert(
+        'Could not open sharing',
+        'Write the reference and recovery secret down by hand instead.'
+      );
+    }
   };
 
   const handleSaveToDevice = async () => {
@@ -82,11 +89,14 @@ export default function ReportReceiptScreen() {
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <Text style={styles.successBadge}>✓ Report Submitted Anonymously</Text>
-          <Text style={styles.heading}>Your report receipt</Text>
-          <Text style={styles.subheading}>
-            Save your reference and recovery secret now. They will not be shown again and cannot be retrieved by staff if lost.
-          </Text>
+          <View style={styles.successRow}>
+            <Ionicons name="checkmark-circle" size={20} color={colors.success} />
+            <Text style={styles.successText}>Report submitted anonymously</Text>
+          </View>
+          <ScreenHeader
+            title="Your report receipt"
+            description="Save your reference and recovery secret now. They will not be shown again and cannot be retrieved by staff if lost."
+          />
         </View>
 
         <Banner
@@ -96,17 +106,20 @@ export default function ReportReceiptScreen() {
         />
         {receipt.warning && <Banner variant="warning" title="Important" message={receipt.warning} />}
 
-        {/* Credentials Card */}
-        <Card variant="raised" style={styles.credentialsCard}>
+        <Card variant="default" style={styles.credentialsCard}>
           <View style={styles.fieldBlock}>
-            <Text style={styles.fieldLabel}>Report Reference</Text>
-            <Text style={styles.referenceText}>{receipt.publicReference}</Text>
+            <Text style={styles.fieldLabel}>Report reference</Text>
+            <Text selectable style={styles.referenceText}>
+              {receipt.publicReference}
+            </Text>
           </View>
 
           <View style={styles.fieldBlock}>
-            <Text style={styles.fieldLabel}>Recovery Secret (Grouped Base32 — Keep confidential)</Text>
+            <Text style={styles.fieldLabel}>Recovery secret (keep confidential)</Text>
             <View style={styles.secretContainer}>
-              <Text style={styles.secretText}>{receipt.recoverySecret}</Text>
+              <Text selectable style={styles.secretText}>
+                {receipt.recoverySecret}
+              </Text>
             </View>
           </View>
 
@@ -118,16 +131,13 @@ export default function ReportReceiptScreen() {
           </View>
         </Card>
 
-        {/* Action: Copy both to clipboard */}
         <Button
-          title={copied ? '✓ Reference & Secret Copied!' : 'Copy reference & secret'}
+          title="Copy or share credentials"
           variant="outline"
-          onPress={handleCopyCredentials}
+          onPress={handleShareCredentials}
         />
-
-        {/* Action: Save securely behind biometrics/keystore */}
         <Button
-          title={savedLocally ? '✓ Saved in SecureStore' : 'Save on this device (SecureStore)'}
+          title={savedLocally ? 'Saved on this device' : 'Save on this device'}
           variant="secondary"
           loading={saving}
           disabled={savedLocally}
@@ -135,18 +145,10 @@ export default function ReportReceiptScreen() {
         />
       </ScrollView>
 
-      <View style={styles.footer}>
-        <Button
-          title="Track status now"
-          variant="primary"
-          onPress={handleTrackNow}
-        />
-        <Button
-          title="Return to Home"
-          variant="ghost"
-          onPress={handleFinish}
-        />
-      </View>
+      <StepFooter>
+        <Button title="Track status now" variant="primary" onPress={handleTrackNow} />
+        <Button title="Return to Home" variant="ghost" onPress={handleFinish} />
+      </StepFooter>
     </View>
   );
 }
@@ -156,28 +158,29 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bgDefault,
   },
+  emptyContainer: {
+    justifyContent: 'center',
+    padding: spacing[6],
+    gap: spacing[6],
+  },
   content: {
     padding: spacing[6],
-    gap: spacing[5],
-    paddingBottom: spacing[12],
+    gap: spacing[4],
+    paddingBottom: spacing[8],
   },
   header: {
+    gap: spacing[3],
+    marginBottom: spacing[2],
+  },
+  successRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing[2],
   },
-  successBadge: {
+  successText: {
     fontSize: fontSize.sm,
     fontWeight: fontWeight.bold,
     color: colors.success,
-  },
-  heading: {
-    fontSize: fontSize['2xl'],
-    fontWeight: fontWeight.bold,
-    color: colors.textPrimary,
-  },
-  subheading: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
-    lineHeight: fontSize.sm * 1.5,
   },
   credentialsCard: {
     gap: spacing[4],
@@ -191,8 +194,6 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     fontWeight: fontWeight.semibold,
     color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   referenceText: {
     fontSize: fontSize.xl,
@@ -229,12 +230,5 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     fontWeight: fontWeight.medium,
     color: colors.textPrimary,
-  },
-  footer: {
-    padding: spacing[6],
-    gap: spacing[2],
-    borderTopWidth: 1,
-    borderTopColor: colors.borderDefault,
-    backgroundColor: colors.surfaceDefault,
   },
 });

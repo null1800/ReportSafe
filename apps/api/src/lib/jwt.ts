@@ -5,7 +5,7 @@ import { redis } from './redis.js';
 
 export interface OfficerJwtPayload {
   sub: string; // officer id
-  role: 'officer' | 'supervisor' | 'admin';
+  role: string;
   stationId: string;
   badgeNumber: string;
   iat: number;

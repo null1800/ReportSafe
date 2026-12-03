@@ -29,7 +29,7 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <ReportProvider>
-        <StatusBar style="light" backgroundColor={colors.brandPrimary} />
+        <StatusBar style="light" />
         <Stack
           screenOptions={{
             headerStyle: { backgroundColor: colors.brandPrimary },
@@ -41,15 +41,15 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen
             name="gallery"
-            options={{ title: 'Component Gallery' }}
+            options={{ title: 'Component Gallery', headerShown: false }}
           />
           <Stack.Screen
             name="report/index"
-            options={{ title: 'Make a report', headerBackTitle: 'Back' }}
+            options={{ title: 'Make a report', headerShown: false }}
           />
           <Stack.Screen
             name="report/category"
-            options={{ title: 'Choose a category' }}
+            options={{ title: 'Choose a category', headerShown: false }}
           />
           <Stack.Screen
             name="report/details"
@@ -57,7 +57,7 @@ export default function RootLayout() {
           />
           <Stack.Screen
             name="report/location"
-            options={{ title: 'Location privacy' }}
+            options={{ title: 'Location privacy', headerShown: false }}
           />
           <Stack.Screen
             name="report/review"

@@ -41,6 +41,13 @@ export const reportStatusEnum = pgEnum('report_status', [
 ]);
 
 export const officerRoleEnum = pgEnum('officer_role', [
+  'SYSTEM_ADMIN',
+  'PROVINCIAL_COMMANDER',
+  'DISTRICT_COMMANDER',
+  'STATION_SUPERVISOR',
+  'INVESTIGATING_OFFICER',
+  'AUDITOR',
+  // Legacy values remain readable for migration compatibility.
   'officer',
   'supervisor',
   'admin'
@@ -93,7 +100,17 @@ export const stations = pgTable('stations', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   code: text('code').notNull().unique(),
+  address: text('address'),
+  latitude: doublePrecision('latitude'),
+  longitude: doublePrecision('longitude'),
+  phone: text('phone'),
+  active: boolean('active').default(true).notNull(),
+  simulated: boolean('simulated').default(true).notNull(),
+  administrativeDistrictId: uuid('administrative_district_id'),
+  policeDistrictId: uuid('police_district_id'),
+  parentUnitId: uuid('parent_unit_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 // 2. Administrative / Neighbourhood Areas (Coarse Location)
@@ -114,7 +131,12 @@ export const reports = pgTable('reports', {
   description: text('description').notNull(),
   status: reportStatusEnum('status').default('new').notNull(),
   areaCode: text('area_code').references(() => areas.code).notNull(),
-  stationId: uuid('station_id').references(() => stations.id).notNull(),
+  stationId: uuid('station_id').references(() => stations.id),
+  routingStatus: text('routing_status').default('PENDING_REVIEW').notNull(),
+  routingReason: text('routing_reason'),
+  locationPrivacy: text('location_privacy').default('area').notNull(),
+  administrativeDistrictId: uuid('administrative_district_id'),
+  policeDistrictId: uuid('police_district_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -255,3 +277,130 @@ export const auditLogs = pgTable('audit_logs', {
   index('audit_logs_actor_idx').on(table.actorId),
   index('audit_logs_created_at_idx').on(table.createdAt),
 ]);
+
+export const geographyPolygon = customType<{ data: string; driverData: string }>({
+  dataType() {
+    return 'geography(Polygon, 4326)';
+  },
+});
+
+export const administrativeDistricts = pgTable('administrative_districts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  code: text('code').notNull().unique(),
+  province: text('province').notNull().default('Lusaka'),
+  active: boolean('active').default(true).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const organisationalUnits = pgTable('organisational_units', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  code: text('code').notNull().unique(),
+  unitType: text('unit_type').notNull(),
+  parentUnitId: uuid('parent_unit_id'),
+  administrativeDistrictId: uuid('administrative_district_id').references(() => administrativeDistricts.id),
+  active: boolean('active').default(true).notNull(),
+  simulated: boolean('simulated').default(true).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const policeDistricts = pgTable('police_districts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  code: text('code').notNull().unique(),
+  divisionId: uuid('division_id').references(() => organisationalUnits.id),
+  administrativeDistrictId: uuid('administrative_district_id').references(() => administrativeDistricts.id),
+  active: boolean('active').default(true).notNull(),
+  simulated: boolean('simulated').default(true).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const permissions = pgTable('permissions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull().unique(),
+  description: text('description').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const rolePermissions = pgTable('role_permissions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  role: text('role').notNull(),
+  permissionId: uuid('permission_id').references(() => permissions.id, { onDelete: 'cascade' }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('role_permissions_role_permission_idx').on(table.role, table.permissionId),
+]);
+
+export const officerAssignments = pgTable('officer_assignments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  officerId: uuid('officer_id').references(() => officers.id, { onDelete: 'cascade' }).notNull(),
+  role: text('role').notNull(),
+  organisationalUnitId: uuid('organisational_unit_id'),
+  stationId: uuid('station_id').references(() => stations.id),
+  policeDistrictId: uuid('police_district_id').references(() => policeDistricts.id),
+  administrativeDistrictId: uuid('administrative_district_id').references(() => administrativeDistricts.id),
+  active: boolean('active').default(true).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index('officer_assignments_officer_idx').on(table.officerId, table.active),
+]);
+
+export const stationJurisdictions = pgTable('station_jurisdictions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  stationId: uuid('station_id').references(() => stations.id, { onDelete: 'cascade' }).notNull(),
+  administrativeDistrictId: uuid('administrative_district_id').references(() => administrativeDistricts.id),
+  boundary: geographyPolygon('boundary'),
+  isActive: boolean('is_active').default(true).notNull(),
+  simulated: boolean('simulated').default(true).notNull(),
+  effectiveFrom: timestamp('effective_from', { withTimezone: true }).defaultNow().notNull(),
+  effectiveTo: timestamp('effective_to', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const areaStationMappings = pgTable('area_station_mappings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  areaCode: text('area_code').references(() => areas.code, { onDelete: 'cascade' }).notNull(),
+  stationId: uuid('station_id').references(() => stations.id, { onDelete: 'cascade' }).notNull(),
+  isActive: boolean('is_active').default(true).notNull(),
+  simulated: boolean('simulated').default(true).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('area_station_mappings_active_idx').on(table.areaCode, table.stationId),
+]);
+
+export const reportAssignments = pgTable('report_assignments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  reportId: uuid('report_id').references(() => reports.id, { onDelete: 'cascade' }).notNull(),
+  assignedStationId: uuid('assigned_station_id').references(() => stations.id).notNull(),
+  assignedOfficerId: uuid('assigned_officer_id').references(() => officers.id),
+  assignedByOfficerId: uuid('assigned_by_officer_id').references(() => officers.id).notNull(),
+  assignmentType: text('assignment_type').notNull(),
+  assignmentStatus: text('assignment_status').default('active').notNull(),
+  reason: text('reason').notNull(),
+  assignedAt: timestamp('assigned_at', { withTimezone: true }).defaultNow().notNull(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index('report_assignments_report_idx').on(table.reportId, table.assignmentStatus),
+  index('report_assignments_officer_idx').on(table.assignedOfficerId, table.assignmentStatus),
+]);
+
+export const reportRoutingHistory = pgTable('report_routing_history', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  reportId: uuid('report_id').references(() => reports.id, { onDelete: 'cascade' }).notNull(),
+  fromStationId: uuid('from_station_id').references(() => stations.id),
+  toStationId: uuid('to_station_id').references(() => stations.id),
+  action: text('action').notNull(),
+  reason: text('reason').notNull(),
+  routingState: text('routing_state').notNull(),
+  actorOfficerId: uuid('actor_officer_id').references(() => officers.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});

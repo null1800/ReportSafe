@@ -57,7 +57,7 @@ async function stampRlsContext(
  * Fastify preHandler factory that verifies an officer JWT and optionally enforces RBAC roles.
  * Also stamps PostgreSQL session variables for RLS enforcement.
  */
-export function requireOfficer(allowedRoles?: Array<'officer' | 'supervisor' | 'admin'>) {
+export function requireOfficer(allowedRoles?: string[]) {
   return async (req: FastifyRequest, reply: FastifyReply) => {
     const token = extractBearerToken(req);
     if (!token) {

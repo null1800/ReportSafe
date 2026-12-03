@@ -49,7 +49,10 @@
         {
           "locationAlwaysAndWhenInUsePermission": "Used only when you choose 'Share exact location' — never collected automatically."
         }
-      ]
+      ],
+      "expo-font",
+      "expo-splash-screen",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true

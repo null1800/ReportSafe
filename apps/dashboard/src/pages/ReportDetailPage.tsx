@@ -17,6 +17,10 @@ export default function ReportDetailPage() {
   const [statusReason, setStatusReason] = useState('');
   const [statusError, setStatusError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [assignmentOfficerId, setAssignmentOfficerId] = useState('');
+  const [assignmentReason, setAssignmentReason] = useState('');
+  const [escalationReason, setEscalationReason] = useState('');
+  const [escalationDestination, setEscalationDestination] = useState<'station' | 'district' | 'province'>('station');
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['officer-report', id],
@@ -48,6 +52,26 @@ export default function ReportDetailPage() {
     onSuccess: () => {
       setStatusReason('');
       setFeedback('The case status and justification were added to the audit history.');
+      queryClient.invalidateQueries({ queryKey: ['officer-report', id] });
+      queryClient.invalidateQueries({ queryKey: ['officer-reports'] });
+    },
+  });
+
+  const assignmentMutation = useMutation({
+    mutationFn: async () => officerClient.assignReport(id!, assignmentOfficerId.trim(), assignmentReason.trim()),
+    onSuccess: () => {
+      setAssignmentReason('');
+      setFeedback('The report was assigned and the assignment history was recorded.');
+      queryClient.invalidateQueries({ queryKey: ['officer-report', id] });
+      queryClient.invalidateQueries({ queryKey: ['officer-reports'] });
+    },
+  });
+
+  const escalationMutation = useMutation({
+    mutationFn: async () => officerClient.escalateReport(id!, escalationDestination, escalationReason.trim()),
+    onSuccess: () => {
+      setEscalationReason('');
+      setFeedback('The report escalation was recorded and sent to the authorised destination.');
       queryClient.invalidateQueries({ queryKey: ['officer-report', id] });
       queryClient.invalidateQueries({ queryKey: ['officer-reports'] });
     },
@@ -145,7 +169,11 @@ export default function ReportDetailPage() {
     );
   }
 
-  const isSupervisor = currentOfficer.role === 'supervisor';
+  const isSupervisor =
+    currentOfficer.role === 'supervisor' ||
+    currentOfficer.role === 'STATION_SUPERVISOR' ||
+    currentOfficer.role === 'DISTRICT_COMMANDER' ||
+    currentOfficer.role === 'PROVINCIAL_COMMANDER';
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-5">
@@ -297,6 +325,44 @@ export default function ReportDetailPage() {
           </button>
           <p className="text-xs text-slate-500">Every status update is recorded in the append-only audit trail with your justification.</p>
         </form>
+      </section>
+
+      {(currentOfficer.role === 'STATION_SUPERVISOR' || currentOfficer.role === 'supervisor') && (
+        <section className="flex flex-col gap-4 rounded-lg border border-[#C4C6CF] bg-white p-5">
+          <header><h2 className="text-lg font-bold">Assign Investigating Officer</h2><p className="mt-1 text-xs text-[#44474E]">Assignment is restricted to officers in this station.</p></header>
+          {assignmentMutation.isError && <p role="alert" className="text-xs text-red-700">{assignmentMutation.error instanceof Error ? assignmentMutation.error.message : 'Assignment failed'}</p>}
+          <label className="space-y-1.5">
+            <span className="block text-xs font-bold text-[#1A1B1E]">Officer UUID</span>
+            <input value={assignmentOfficerId} onChange={(event) => setAssignmentOfficerId(event.target.value)} placeholder="Enter eligible investigating officer ID" className="w-full rounded border border-[#C4C6CF] px-3 py-2.5 text-sm" />
+          </label>
+          <label className="space-y-1.5">
+            <span className="block text-xs font-bold text-[#1A1B1E]">Assignment reason</span>
+            <textarea rows={2} value={assignmentReason} onChange={(event) => setAssignmentReason(event.target.value)} className="w-full rounded border border-[#C4C6CF] px-3 py-2.5 text-sm" />
+          </label>
+          <button type="button" disabled={!assignmentOfficerId.trim() || assignmentReason.trim().length < 3 || assignmentMutation.isPending} onClick={() => assignmentMutation.mutate()} className="rounded bg-[#002046] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">
+            {assignmentMutation.isPending ? 'Assigning…' : 'Assign report'}
+          </button>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-4 rounded-lg border border-[#C4C6CF] bg-white p-5">
+        <header><h2 className="text-lg font-bold">Escalate Report</h2><p className="mt-1 text-xs text-[#44474E]">Escalation is recorded and remains within authorised command scope.</p></header>
+        {escalationMutation.isError && <p role="alert" className="text-xs text-red-700">{escalationMutation.error instanceof Error ? escalationMutation.error.message : 'Escalation failed'}</p>}
+        <label className="space-y-1.5">
+          <span className="block text-xs font-bold text-[#1A1B1E]">Destination</span>
+          <select value={escalationDestination} onChange={(event) => setEscalationDestination(event.target.value as 'station' | 'district' | 'province')} className="w-full rounded border border-[#C4C6CF] px-3 py-2.5 text-sm">
+            <option value="station">Station supervisor</option>
+            <option value="district">District command</option>
+            <option value="province">Provincial command</option>
+          </select>
+        </label>
+        <label className="space-y-1.5">
+          <span className="block text-xs font-bold text-[#1A1B1E]">Escalation reason</span>
+          <textarea rows={2} value={escalationReason} onChange={(event) => setEscalationReason(event.target.value)} className="w-full rounded border border-[#C4C6CF] px-3 py-2.5 text-sm" />
+        </label>
+        <button type="button" disabled={escalationReason.trim().length < 3 || escalationMutation.isPending} onClick={() => escalationMutation.mutate()} className="rounded border border-[#002046] px-4 py-2.5 text-sm font-bold text-[#002046] disabled:opacity-50">
+          {escalationMutation.isPending ? 'Escalating…' : 'Escalate report'}
+        </button>
       </section>
 
       {/* Messages Thread and Anonymous Officer Reply */}

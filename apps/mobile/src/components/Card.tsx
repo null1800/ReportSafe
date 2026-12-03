@@ -1,9 +1,9 @@
 import React from 'react';
-import { View, StyleSheet, StyleProp, ViewStyle, Pressable, PressableProps } from 'react-native';
+import { View, StyleSheet, StyleProp, ViewStyle, ViewProps, Pressable, PressableProps } from 'react-native';
 import { colors, spacing, radii } from '@reportsafe/ui-tokens';
 
 export interface CardProps {
-  children: React.ReactNode;
+  children: ViewProps['children'];
   variant?: 'default' | 'raised' | 'outlined';
   style?: StyleProp<ViewStyle>;
   onPress?: PressableProps['onPress'];

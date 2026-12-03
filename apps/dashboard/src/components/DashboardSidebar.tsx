@@ -15,7 +15,6 @@ interface NavGroup {
     to: string;
     label: string;
     icon: string;
-    security?: boolean;
     badge?: string;
   }[];
 }
@@ -39,7 +38,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'OVERSIGHT',
     links: [
       { to: '/audit', label: 'Audit Trail', icon: 'audit' },
-      { to: '/security', label: 'Security & 2FA', icon: 'security', security: true },
+      { to: '/security', label: 'Security & 2FA', icon: 'security' },
     ],
   },
 ];
@@ -172,13 +171,6 @@ export default function DashboardSidebar({
                           <span>{link.label}</span>
                         </span>
 
-                        {link.security && !officer.hasTotp && (
-                          <span
-                            className="flex h-2 w-2 rounded-full bg-amber-500 ring-2 ring-amber-200 dark:ring-amber-900"
-                            title="2FA setup recommended"
-                            aria-label="2FA not configured warning"
-                          />
-                        )}
                       </>
                     )}
                   </NavLink>

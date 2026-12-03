@@ -3,7 +3,7 @@ import { z } from 'zod';
 import argon2 from 'argon2';
 import { generateSecret, generateURI, verifySync } from 'otplib';
 import QRCode from 'qrcode';
-import { eq, and, desc, asc } from 'drizzle-orm';
+import { eq, and, desc, asc, inArray } from 'drizzle-orm';
 import { db } from '../../db/index.js';
 import {
   officers,
@@ -11,6 +11,7 @@ import {
   reportLocationsExact,
   reportMessages,
   reportStatusHistory,
+  reportAssignments,
 } from '../../db/schema/index.js';
 import { signOfficerJwt, signTotpSetupToken, verifyTotpSetupToken } from '../../lib/jwt.js';
 import { requireOfficer } from '../../lib/auth-guards.js';
@@ -22,6 +23,8 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from '../../lib/errors.js';
+import { canonicalRole, getOfficerPermissions, getOfficerScope, officerCanViewReport } from '../../lib/rbac.js';
+import { validateStatusTransition } from '../../lib/status-transitions.js';
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -354,8 +357,54 @@ export async function officerRoutes(fastify: FastifyInstance) {
     const currentOfficer = req.officer!;
 
     const conditions = [];
-    if (currentOfficer.role === 'officer') {
-      conditions.push(eq(reports.stationId, currentOfficer.stationId));
+    const canonical = canonicalRole(currentOfficer.role);
+    if (canonical === 'INVESTIGATING_OFFICER' || canonical === 'AUDITOR') {
+      if (canonical === 'AUDITOR') {
+        return reply.status(200).send({ reports: [] });
+      }
+      // Assigned workload is returned only through active assignment joins.
+      const assignedRows = await (req.rlsDb ?? db)
+        .select({
+          id: reports.id,
+          publicReference: reports.publicReference,
+          category: reports.category,
+          description: reports.description,
+          status: reports.status,
+          areaCode: reports.areaCode,
+          stationId: reports.stationId,
+          createdAt: reports.createdAt,
+          updatedAt: reports.updatedAt,
+        })
+        .from(reports)
+        .innerJoin(reportAssignments, eq(reportAssignments.reportId, reports.id))
+        .where(and(
+          eq(reportAssignments.assignedOfficerId, currentOfficer.sub),
+          eq(reportAssignments.assignmentStatus, 'active')
+        ))
+        .orderBy(desc(reports.createdAt))
+        .limit(query.limit)
+        .offset(query.offset);
+      return reply.status(200).send({ reports: assignedRows });
+    } else if (canonical === 'STATION_SUPERVISOR') {
+      const scope = await getOfficerScope(currentOfficer.sub, canonical);
+      const stationIds = scope.assignments
+        .map((assignment) => assignment.stationId)
+        .filter((id): id is string => Boolean(id));
+      if (stationIds.length === 0) {
+        return reply.status(200).send({ reports: [] });
+      }
+      conditions.push(inArray(reports.stationId, stationIds));
+    } else if (canonical === 'DISTRICT_COMMANDER') {
+      const scope = await getOfficerScope(currentOfficer.sub, canonical);
+      const districtIds = scope.assignments
+        .map((assignment) => assignment.policeDistrictId)
+        .filter((id): id is string => Boolean(id));
+      if (districtIds.length === 0) {
+        return reply.status(200).send({ reports: [] });
+      }
+      conditions.push(inArray(reports.policeDistrictId, districtIds));
+    } else if (canonical === 'SYSTEM_ADMIN') {
+      return reply.status(200).send({ reports: [] });
     } else if (query.stationId) {
       conditions.push(eq(reports.stationId, query.stationId));
     }
@@ -415,7 +464,8 @@ export async function officerRoutes(fastify: FastifyInstance) {
       throw new NotFoundError('Report not found');
     }
 
-    if (currentOfficer.role === 'officer' && report.stationId !== currentOfficer.stationId) {
+    const canView = await officerCanViewReport(currentOfficer.sub, currentOfficer.role, report.id);
+    if (!canView) {
       await recordAuditLog({
         actorId: currentOfficer.sub,
         actorType: 'officer',
@@ -463,7 +513,8 @@ export async function officerRoutes(fastify: FastifyInstance) {
     const { id } = uuidParamSchema.parse(req.params);
     const currentOfficer = req.officer!;
 
-    if (currentOfficer.role === 'officer') {
+    const permissions = await getOfficerPermissions(currentOfficer.sub, canonicalRole(currentOfficer.role));
+    if (!permissions.has('reports.view_exact_location')) {
       await recordAuditLog({
         actorId: currentOfficer.sub,
         actorType: 'officer',
@@ -474,6 +525,20 @@ export async function officerRoutes(fastify: FastifyInstance) {
         metadata: { role: currentOfficer.role },
       });
       throw new ForbiddenError('Exact location access requires supervisor or admin role');
+    }
+
+    const canView = await officerCanViewReport(currentOfficer.sub, currentOfficer.role, id);
+    if (!canView) {
+      await recordAuditLog({
+        actorId: currentOfficer.sub,
+        actorType: 'officer',
+        action: 'exact_location_view',
+        resourceType: 'report',
+        resourceId: id,
+        outcome: 'DENIED',
+        metadata: { reason: 'geographical_scope_mismatch' },
+      });
+      throw new ForbiddenError('Report is outside your authorised organisational scope');
     }
 
     const [loc] = await (req.rlsDb ?? db)
@@ -526,7 +591,9 @@ export async function officerRoutes(fastify: FastifyInstance) {
       throw new NotFoundError('Report not found');
     }
 
-    if (currentOfficer.role === 'officer' && existing.stationId !== currentOfficer.stationId) {
+    const permissions = await getOfficerPermissions(currentOfficer.sub, canonicalRole(currentOfficer.role));
+    const canView = await officerCanViewReport(currentOfficer.sub, currentOfficer.role, existing.id);
+    if (!canView || !permissions.has('reports.update_status')) {
       await recordAuditLog({
         actorId: currentOfficer.sub,
         actorType: 'officer',
@@ -537,6 +604,8 @@ export async function officerRoutes(fastify: FastifyInstance) {
       });
       throw new ForbiddenError('You do not have access to reports outside your station');
     }
+
+    validateStatusTransition(existing.status, input.status, input.reason);
 
     const updated = await (req.rlsDb ?? db).transaction(async (tx) => {
       const [row] = await tx
@@ -599,8 +668,10 @@ export async function officerRoutes(fastify: FastifyInstance) {
       throw new NotFoundError('Report not found');
     }
 
-    if (currentOfficer.role === 'officer' && existing.stationId !== currentOfficer.stationId) {
-      throw new ForbiddenError('You do not have access to reports outside your station');
+    const permissions = await getOfficerPermissions(currentOfficer.sub, canonicalRole(currentOfficer.role));
+    const canView = await officerCanViewReport(currentOfficer.sub, currentOfficer.role, existing.id);
+    if (!canView || !permissions.has('reports.send_message')) {
+      throw new ForbiddenError('You do not have permission to send report messages');
     }
 
     const [created] = await (req.rlsDb ?? db)

@@ -25,14 +25,6 @@ export default function StationReadinessChecklist({
       to: '/map',
     },
     {
-      id: '2fa',
-      title: 'Two-Factor Authentication (2FA)',
-      description: officer.hasTotp ? 'Hardware / TOTP Authenticator active' : 'Setup recommended for station audit compliance',
-      done: Boolean(officer.hasTotp),
-      ctaLabel: officer.hasTotp ? 'Manage 2FA' : 'Enable 2FA',
-      to: '/security',
-    },
-    {
       id: 'triage',
       title: 'Incoming Reports Triage',
       description: pendingTriageCount === 0 ? 'All incoming reports reviewed' : `${pendingTriageCount} new reports awaiting first review`,
@@ -47,6 +39,14 @@ export default function StationReadinessChecklist({
       done: true,
       ctaLabel: 'Review Notices',
       to: '/alerts',
+    },
+    {
+      id: 'totp',
+      title: officer.hasTotp ? 'Hardware / TOTP Authenticator active' : 'Hardware / TOTP Authenticator',
+      description: officer.hasTotp ? 'TOTP authenticator active' : 'Authenticator setup recommended',
+      done: Boolean(officer.hasTotp),
+      ctaLabel: 'Security & 2FA',
+      to: '/security',
     },
   ];
 

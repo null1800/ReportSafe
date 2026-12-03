@@ -15,7 +15,6 @@ const ROUTE_METADATA: Record<string, { category: string; title: string }> = {
   '/map': { category: 'OPERATIONS', title: 'District Incident Map' },
   '/alerts': { category: 'PUBLIC SAFETY', title: 'Public Safety Notices' },
   '/audit': { category: 'OVERSIGHT', title: 'Compliance Audit Trail' },
-  '/security': { category: 'OVERSIGHT', title: 'Security & 2FA Credentials' },
 };
 
 export default function DashboardTopNavbar({
@@ -228,27 +227,9 @@ export default function DashboardTopNavbar({
                     {officer.station || 'Central Command'}
                   </span>
                 </div>
-                <div className="mt-1 flex items-center justify-between text-[10px]">
-                  <span className="font-semibold text-[var(--text-muted)]">2FA Authentication:</span>
-                  <span className={`font-bold ${officer.hasTotp ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                    {officer.hasTotp ? 'Verified' : 'Unconfigured'}
-                  </span>
-                </div>
               </div>
 
               <div className="py-1">
-                <Link
-                  to="/security"
-                  onClick={() => setProfileOpen(false)}
-                  className="flex items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] transition-colors"
-                >
-                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 text-[var(--text-muted)]" fill="none" stroke="currentColor" strokeWidth="2">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                  </svg>
-                  Security & 2FA Settings
-                </Link>
-
                 <Link
                   to="/audit"
                   onClick={() => setProfileOpen(false)}

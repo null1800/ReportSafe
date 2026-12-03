@@ -14,7 +14,7 @@ export interface Officer {
   id?: string;
   name: string;
   email: string;
-  role: 'officer' | 'supervisor' | 'admin';
+  role: 'SYSTEM_ADMIN' | 'PROVINCIAL_COMMANDER' | 'DISTRICT_COMMANDER' | 'STATION_SUPERVISOR' | 'INVESTIGATING_OFFICER' | 'AUDITOR' | 'officer' | 'supervisor' | 'admin';
   station?: string;
   hasTotp?: boolean;
 }
@@ -22,7 +22,7 @@ export interface Officer {
 const EMPTY_OFFICER: Officer = {
   name: 'Officer',
   email: '',
-  role: 'officer',
+  role: 'INVESTIGATING_OFFICER',
   station: '',
   hasTotp: false,
 };
@@ -60,7 +60,7 @@ export function getCurrentOfficer(): Officer {
   return EMPTY_OFFICER;
 }
 
-export function saveLoginOfficer(officer: { id: string; name: string; email: string; role: 'officer' | 'supervisor' | 'admin'; stationId: string | null; hasTotp?: boolean }): void {
+export function saveLoginOfficer(officer: { id: string; name: string; email: string; role: Officer['role']; stationId: string | null; hasTotp?: boolean }): void {
   saveCurrentOfficer({ id: officer.id, name: officer.name, email: officer.email, role: officer.role, station: officer.stationId ?? '', hasTotp: officer.hasTotp });
 }
 
